@@ -1,17 +1,25 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from dotenv import load_dotenv
-from schemas import AnalyzeRequest, ChatRequest, SubmissionCreate, SubmissionUpdate
+import os
 import sqlite3
 import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from schemas import AnalyzeRequest, ChatRequest, SubmissionCreate, SubmissionUpdate
 from ai_engine import analyze_request, answer_followup
 from validators import validate_evidence, calculate_clarity_score
 
 load_dotenv()
 app = FastAPI(title="BriefReady API", version="0.1.0")
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    if origin.strip()
+]
 
 DB_PATH = Path(__file__).resolve().parent / 'briefready.db'
 
@@ -54,7 +62,7 @@ def submission_to_dict(row):
     }
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

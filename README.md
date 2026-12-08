@@ -66,7 +66,21 @@ Open `http://localhost:5173/`.
 ## API configuration
 By default the frontend calls `http://127.0.0.1:8000`. To change it, create `frontend/.env` from `.env.example` and set `VITE_API_URL` to your backend URL, then restart Vite.
 
+## Deploy for a hackathon demo
+
+One simple setup is to host the frontend on Vercel and the FastAPI backend on Render, both connected to this GitHub repository.
+
+1. **Deploy the backend on Render.** Create a Web Service for the repository with the root directory `backend`, build command `pip install -r requirements.txt`, and start command `uvicorn main:app --host 0.0.0.0 --port $PORT`. Add these environment variables in Render:
+   - `GEMINI_API_KEY`: your rotated Google AI Studio key
+   - `GEMINI_MODEL`: a model available to your API key
+   - `CORS_ORIGINS`: `http://localhost:5173` plus your Vercel app's exact origin, comma-separated
+2. **Deploy the frontend on Vercel.** Import the same repository, set the root directory to `frontend`, and add `VITE_API_URL` with the Render backend URL (for example, `https://your-service.onrender.com`). Deploy or redeploy after setting the variable.
+3. Once Vercel gives you the public app URL, add that exact origin to Render's `CORS_ORIGINS` and redeploy the backend. Test the Vercel URL in a private/incognito window, including running an AI analysis.
+4. Submit the GitHub repository URL and the Vercel app URL in the judges' form. Optionally include the Render `/api/health` URL as a backend health check, not as the main demo link.
+
+**Availability and data:** Render's free web services sleep after 15 minutes without traffic and can take about a minute to wake when the next judge opens the app. A free service's local SQLite file is not durable across restarts, so submissions stored there can be lost. For a live judging window, use an always-on backend plan and persistent storage (or move submissions to a managed database); otherwise ask judges to allow a cold start and treat backend submissions as temporary. The current workspace and history are also stored in each visitor's browser.
+
 ## Current MVP limitations
 - Chat and brief data are saved in the current browser only.
-- Client review links, shared collaboration, authentication and server-side persistence are not included yet.
+- Client review links, shared collaboration and authentication are not included yet. Client submissions are stored in the backend's SQLite database.
 - AI findings and the generated brief are drafts; review them before sharing or approving project scope.
