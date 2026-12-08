@@ -69,7 +69,6 @@ function App() {
   const [error, setError] = useState('');
   const [activeFinding, setActiveFinding] = useState(null);
   const [editingBrief, setEditingBrief] = useState(false);
-  const [showBreakdown, setShowBreakdown] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760);
   const [history, setHistory] = useState([]);
   const [activeHistoryId, setActiveHistoryId] = useState(null);
@@ -157,7 +156,7 @@ function App() {
   const resetWorkspace = () => {
     setRequestText(''); setMessages([]); setAnalysis(null); setBrief(null); setQuestions([]);
     setDeveloperSuggestions([]); setSuggestion(''); setFollowup(''); setError('');
-    setActiveFinding(null); setEditingBrief(false); setShowBreakdown(false); setActiveHistoryId(null);
+    setActiveFinding(null); setEditingBrief(false); setActiveHistoryId(null);
     localStorage.removeItem(STORAGE_KEY);
   };
 
@@ -170,7 +169,7 @@ function App() {
     setDeveloperSuggestions(item.developerSuggestions || []);
     setActiveHistoryId(item.id);
     setSuggestion(''); setFollowup(''); setError(''); setActiveFinding(null);
-    setEditingBrief(false); setShowBreakdown(false);
+    setEditingBrief(false);
     if (window.innerWidth <= 760) setSidebarOpen(false);
   };
 
@@ -222,7 +221,6 @@ function App() {
     setError('');
     setActiveFinding(null);
     setEditingBrief(false);
-    setShowBreakdown(false);
   };
 
   const saveDeveloperNote = async (note) => {
@@ -411,7 +409,7 @@ function App() {
                   </article>
                 ))}
                 {loading && <div className="loading-line"><span className="spinner" /> {analysis ? 'BriefReady is thinking…' : 'Analysing the client request…'}</div>}
-                {analysis && <AnalysisWorkspace analysis={analysis} brief={brief} setBrief={setBrief} questions={questions} setQuestions={setQuestions} editingBrief={editingBrief} setEditingBrief={setEditingBrief} showBreakdown={showBreakdown} setShowBreakdown={setShowBreakdown} activeFinding={activeFinding} setActiveFinding={setActiveFinding} briefText={briefText} questionsText={questionsText} copyText={copyText} downloadBrief={downloadBrief} />}
+                {analysis && <AnalysisWorkspace analysis={analysis} brief={brief} setBrief={setBrief} questions={questions} setQuestions={setQuestions} editingBrief={editingBrief} setEditingBrief={setEditingBrief} activeFinding={activeFinding} setActiveFinding={setActiveFinding} briefText={briefText} questionsText={questionsText} copyText={copyText} downloadBrief={downloadBrief} />}
               </div>
             )}
           </div>
@@ -517,7 +515,7 @@ function buildDeliverablesChecklist(analysis) {
   }));
 }
 
-function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions, editingBrief, setEditingBrief, showBreakdown, setShowBreakdown, activeFinding, setActiveFinding, briefText, questionsText, copyText, downloadBrief }) {
+function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions, editingBrief, setEditingBrief, activeFinding, setActiveFinding, briefText, questionsText, copyText, downloadBrief }) {
   const requirements = analysis.requirements || [];
   const counts = requirements.reduce((acc, item) => ({ ...acc, [item.status]: (acc[item.status] || 0) + 1 }), {});
   const dimensions = analysis.clarity_dimensions || [];
@@ -564,8 +562,7 @@ function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions,
           ))}
         </div>
       </section>
-      <button className="breakdown-toggle" onClick={() => setShowBreakdown((value) => !value)}>{showBreakdown ? 'Hide' : 'Show'} Project Clarity Score breakdown <span>{showBreakdown ? '−' : '+'}</span></button>
-      {showBreakdown && <div className="dimension-list">{dimensions.map((dimension) => <div className="dimension-row" key={dimension.name}><div><b>{dimension.name}</b><strong>{dimension.score}/2</strong></div><p>{dimension.assessment}</p>{dimension.evidence && <small>Evidence: “{dimension.evidence}”</small>}</div>)}</div>}
+      <div className="dimension-list">{dimensions.map((dimension) => <div className="dimension-row" key={dimension.name}><div><b>{dimension.name}</b><strong>{dimension.score}/2</strong></div><p>{dimension.assessment}</p>{dimension.evidence && <small>Evidence: “{dimension.evidence}”</small>}</div>)}</div>
     </section>
   );
 }

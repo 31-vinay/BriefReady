@@ -1081,8 +1081,7 @@
     border-color: #aaa7e7
 }
 
-.link-button,
-.breakdown-toggle {
+.link-button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -1287,14 +1286,6 @@
 
 .button-secondary:hover {
     background: #f4f3ff
-}
-
-.breakdown-toggle {
-    margin-top: 8px
-}
-
-.breakdown-toggle span {
-    font-size: 15px
 }
 
 .dimension-list {
