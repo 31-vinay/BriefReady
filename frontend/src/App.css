@@ -1183,38 +1183,45 @@
 
 .dimension-list {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 7px;
-    margin: 6px 0 15px
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin: 10px 0 18px
 }
 
 .dimension-row {
     background: #fff;
     border: 1px solid #e6e7ef;
     border-radius: 8px;
-    padding: 9px
+    min-height: 176px;
+    padding: 15px;
 }
 
 .dimension-row>div {
     display: flex;
     justify-content: space-between;
-    gap: 5px;
-    font-size: 8px
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.4;
 }
 
 .dimension-row strong {
-    color: #5b57b6
+    color: #5b57b6;
+    font-size: 13px;
 }
 
 .dimension-row p {
-    font-size: 8px;
+    font-size: 12px;
     color: #85899b;
-    line-height: 1.45
+    line-height: 1.6;
+    margin: 10px 0 14px;
 }
 
 .dimension-row small {
-    font-size: 7px;
-    color: #777
+    font-size: 11px;
+    line-height: 1.5;
+    color: #777;
+    overflow-wrap: anywhere;
 }
 
 @media(max-width:1120px) {
@@ -1618,7 +1625,11 @@ textarea:focus-visible {
 .dimension-row>div,
 .dimension-row p,
 .dimension-row small {
-    font-size: 9px;
+    font-size: 12px;
+}
+
+.dimension-row small {
+    font-size: 11px;
 }
 
 .topbar-actions {

@@ -354,29 +354,6 @@ function App() {
             </div>
           </section>
         )}
-        {sidebarOpen && (
-          <section className="history-section">
-            <div className="history-heading"><span>RECENT ANALYSES</span><b>{history.length}</b></div>
-            <div className="history-list">
-              {history.length === 0 ? (
-                <p className="history-empty">Your previous analyses will appear here.</p>
-              ) : history.map((item) => {
-                const firstUser = item.messages?.find((message) => message.role === 'user');
-                const historyTitle = firstUser?.content?.replace(/\s+/g, ' ').trim() || item.requestText?.replace(/\s+/g, ' ').trim() || 'Untitled analysis';
-                return (
-                  <div key={item.id} className={`history-item ${activeHistoryId === item.id ? 'history-item--active' : ''}`} role="button" tabIndex={0} onClick={() => openHistoryItem(item)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') openHistoryItem(item); }}>
-                    <div className="history-item-row">
-                      <MessageSquareText size={15} />
-                      <span>{historyTitle}</span>
-                      <button className="history-delete" aria-label="Delete analysis" onClick={(event) => deleteHistoryItem(event, item.id)}><X size={13} /></button>
-                    </div>
-                    <small>{new Date(item.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · {item.analysis ? `${item.analysis.requirements?.length || 0} findings` : 'Chat saved'}</small>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
         <div className="sidebar-bottom">
           <div className="workspace-user"><div className="user-avatar">U</div>{sidebarOpen && <div><b>Your workspace</b><small>Saved in this browser</small></div>}</div>
           <button className="nav-item" onClick={() => setSidebarOpen((value) => !value)} aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}>{sidebarOpen ? <PanelLeftClose size={16} /> : <PanelRightOpen size={16} />}{sidebarOpen && 'Collapse sidebar'}</button>
@@ -448,7 +425,6 @@ function App() {
           ) : (
             <div className="composer composer--followup"><textarea value={followup} onChange={(event) => setFollowup(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendFollowup(); } }} placeholder="Ask BriefReady to explain a finding or refine the brief…" rows={2} /><div className="composer-bottom"><small>Ask a follow-up about this project</small><button onClick={sendFollowup} disabled={loading || !followup.trim()}><span>Send</span><ArrowUp size={16} /></button></div></div>
           )}
-          <div className="disclaimer">BriefReady organises what the client actually said. Review AI-generated findings before sharing or approving a brief.</div>
         </footer>
         </>
         )}
