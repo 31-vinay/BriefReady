@@ -1100,6 +1100,122 @@
     padding-top: 9px
 }
 
+.deliverables-checklist {
+    margin-top: 16px;
+}
+
+.checklist-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+}
+
+.checklist-heading h3 {
+    margin: 0 0 5px;
+    font-size: 17px;
+}
+
+.checklist-heading span {
+    color: #777b8d;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.checklist-add {
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    border: 1px solid #d7d5f1;
+    border-radius: 7px;
+    background: #fff;
+    color: #514eae;
+    padding: 0 11px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.checklist-items {
+    display: grid;
+    gap: 9px;
+}
+
+.checklist-item {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) minmax(140px, 190px) 32px;
+    align-items: center;
+    gap: 12px;
+    border: 1px solid #e6e7ef;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.checklist-item--checked {
+    background: #f3faf6;
+}
+
+.checklist-item>input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: #23845f;
+}
+
+.checklist-item-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    min-width: 0;
+}
+
+.checklist-item-fields label {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+.checklist-item-fields label span {
+    color: #777b8d;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.checklist-item-fields input,
+.checklist-item select {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    border: 1px solid #e1e3ec;
+    border-radius: 6px;
+    background: #fff;
+    color: #303249;
+    padding: 7px 9px;
+    font-size: 13px;
+}
+
+.checklist-item-fields input[readonly] {
+    background: #f5f6fa;
+    color: #777b8d;
+}
+
+.checklist-delete {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #8c5960;
+}
+
+.checklist-delete:hover {
+    background: #fff0f0;
+}
+
 .question-heading {
     display: flex;
     justify-content: space-between;
@@ -1812,7 +1928,7 @@ textarea:focus-visible {
     background: #fff;
     border: 1px solid #e4e6ef;
     border-radius: 12px;
-    padding: 18px;
+    padding: 22px;
 }
 
 .client-composer-card {
@@ -1896,7 +2012,7 @@ textarea:focus-visible {
 }
 
 .client-updates-heading b {
-    font-size: 13px;
+    font-size: 16px;
 }
 
 .client-updates-heading span {
@@ -1912,13 +2028,13 @@ textarea:focus-visible {
 
 .client-empty {
     color: #9296a7;
-    font-size: 11px;
-    line-height: 1.6;
+    font-size: 13px;
+    line-height: 1.65;
 }
 
 .client-submission {
     border-top: 1px solid #eceef4;
-    padding: 12px 0;
+    padding: 16px 0;
 }
 
 .client-submission:first-of-type {
@@ -1930,25 +2046,26 @@ textarea:focus-visible {
     justify-content: space-between;
     gap: 8px;
     color: #514baa;
-    font-size: 10px;
+    font-size: 12px;
     text-transform: capitalize;
 }
 
 .client-submission-top small {
     color: #999dac;
+    font-size: 11px;
 }
 
 .client-prompt {
     color: #45485a;
-    font-size: 11px;
-    line-height: 1.55;
+    font-size: 14px;
+    line-height: 1.65;
 }
 
 .client-feedback {
     border-radius: 8px;
     background: #f4f3ff;
-    padding: 9px;
-    margin-top: 8px;
+    padding: 12px;
+    margin-top: 10px;
 }
 
 .client-feedback--questions {
@@ -1957,15 +2074,15 @@ textarea:focus-visible {
 
 .client-feedback span {
     color: #514baa;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 800;
 }
 
 .client-feedback p {
-    margin: 5px 0 0;
+    margin: 7px 0 0;
     color: #666a7d;
-    font-size: 10px;
-    line-height: 1.5;
+    font-size: 13px;
+    line-height: 1.6;
 }
 
 @media(max-width:760px) {
@@ -1988,6 +2105,37 @@ textarea:focus-visible {
 
     .client-grid {
         grid-template-columns: 1fr;
+    }
+
+    .checklist-heading {
+        flex-direction: column;
+    }
+
+    .checklist-item {
+        grid-template-columns: 22px minmax(0, 1fr) 32px;
+        gap: 8px;
+    }
+
+    .checklist-item>input[type="checkbox"] {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .checklist-item-fields {
+        grid-column: 2;
+        grid-row: 1;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .checklist-item select {
+        grid-column: 2;
+        grid-row: 2;
+        width: min(100%, 220px);
+    }
+
+    .checklist-delete {
+        grid-column: 3;
+        grid-row: 1;
     }
 }
 

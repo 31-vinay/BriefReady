@@ -259,7 +259,7 @@ function App() {
     try {
       const result = await postJson('/api/analyze', { request_text: cleanText, developer_suggestions: suggestions });
       setAnalysis(result);
-      setBrief(result.brief || null);
+      setBrief((old) => ({ ...(result.brief || {}), ...(old?.deliverables_checklist ? { deliverables_checklist: old.deliverables_checklist } : {}) }));
       setQuestions(result.clarification_questions || []);
       if (roleMode === 'developer' && submissionId) {
         const updated = await patchJson(`/api/submissions/${submissionId}`, {
@@ -503,6 +503,20 @@ function HighlightedRequest({ text, requirements, activeFinding, setActiveFindin
   return <div className="original-request-text">{chunks}</div>;
 }
 
+function buildDeliverablesChecklist(analysis) {
+  const relevantRequirements = (analysis.requirements || []).filter((item) => ['deliverable', 'feature'].includes(item.category));
+  if (relevantRequirements.length === 0) {
+    return [{ id: 'unresolved-deliverable-feature', text: 'To be confirmed', source_quote: 'To be confirmed', confirmed: false, checked: false }];
+  }
+  return relevantRequirements.map((item, index) => ({
+    id: `analysis-${item.id || index}`,
+    text: item.status === 'confirmed' ? item.label : 'To be confirmed',
+    source_quote: item.evidence || 'To be confirmed',
+    confirmed: item.status === 'confirmed',
+    checked: false,
+  }));
+}
+
 function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions, editingBrief, setEditingBrief, showBreakdown, setShowBreakdown, activeFinding, setActiveFinding, briefText, questionsText, copyText, downloadBrief }) {
   const requirements = analysis.requirements || [];
   const counts = requirements.reduce((acc, item) => ({ ...acc, [item.status]: (acc[item.status] || 0) + 1 }), {});
@@ -513,6 +527,8 @@ function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions,
     ['project_type', 'Project type'], ['objective', 'Objective'], ['content_responsibilities', 'Content & responsibilities'],
     ['deadline', 'Deadline'], ['budget', 'Budget'], ['acceptance_criteria', 'Definition of done'],
   ];
+  const checklist = Array.isArray(brief?.deliverables_checklist) ? brief.deliverables_checklist : buildDeliverablesChecklist(analysis);
+  const updateChecklist = (nextChecklist) => setBrief((old) => ({ ...(old || {}), deliverables_checklist: nextChecklist }));
   return (
     <section className="analysis-workspace" id="analysis-output">
       <div className="analysis-heading"><div><span className="eyebrow">ANALYSIS COMPLETE</span><h2>Here's what I found</h2><p>{analysis.summary}</p></div><div className="clarity-score"><strong>{analysis.clarity_score ?? 0}</strong><span>/ 100<br />Clarity</span></div></div>
@@ -526,6 +542,28 @@ function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions,
           <div className="brief-actions"><button className="button-primary" onClick={() => copyText(briefText())}>Copy brief</button><button className="button-secondary" onClick={() => copyText(questionsText())}>Copy questions</button><button className="button-secondary" onClick={downloadBrief}>Download</button></div>
         </section>
       </div>
+      <section className="panel deliverables-checklist">
+        <div className="checklist-heading">
+          <div><h3>Deliverables checklist</h3><span>Confirmed items include their source quote. Unresolved items remain “To be confirmed”.</span></div>
+          <button type="button" className="checklist-add" onClick={() => updateChecklist([...checklist, { id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text: 'To be confirmed', source_quote: 'To be confirmed', confirmed: false, checked: false }])}><Plus size={15} /> Add item</button>
+        </div>
+        <div className="checklist-items">
+          {checklist.map((item) => (
+            <div className={`checklist-item ${item.checked ? 'checklist-item--checked' : ''}`} key={item.id}>
+              <input type="checkbox" aria-label={`Complete ${item.text}`} checked={Boolean(item.checked)} disabled={!item.confirmed} onChange={(event) => updateChecklist(checklist.map((entry) => entry.id === item.id ? { ...entry, checked: event.target.checked } : entry))} />
+              <div className="checklist-item-fields">
+                <label><span>Deliverable or feature</span><input aria-label="Deliverable or feature" value={item.confirmed ? item.text : 'To be confirmed'} readOnly={!item.confirmed} onChange={(event) => updateChecklist(checklist.map((entry) => entry.id === item.id ? { ...entry, text: event.target.value } : entry))} /></label>
+                <label><span>Source quote</span><input aria-label="Source quote" value={item.source_quote || 'To be confirmed'} onChange={(event) => updateChecklist(checklist.map((entry) => entry.id === item.id ? { ...entry, source_quote: event.target.value } : entry))} /></label>
+              </div>
+              <select aria-label="Deliverable status" value={item.confirmed ? 'confirmed' : 'unresolved'} onChange={(event) => updateChecklist(checklist.map((entry) => entry.id === item.id ? { ...entry, confirmed: event.target.value === 'confirmed', text: event.target.value === 'confirmed' ? (entry.text === 'To be confirmed' ? '' : entry.text) : 'To be confirmed', checked: event.target.value === 'confirmed' ? entry.checked : false } : entry))}>
+                <option value="confirmed">Confirmed</option>
+                <option value="unresolved">To be confirmed</option>
+              </select>
+              <button type="button" className="checklist-delete" title="Delete item" aria-label="Delete checklist item" onClick={() => updateChecklist(checklist.filter((entry) => entry.id !== item.id))}><X size={16} /></button>
+            </div>
+          ))}
+        </div>
+      </section>
       <button className="breakdown-toggle" onClick={() => setShowBreakdown((value) => !value)}>{showBreakdown ? 'Hide' : 'Show'} Project Clarity Score breakdown <span>{showBreakdown ? '−' : '+'}</span></button>
       {showBreakdown && <div className="dimension-list">{dimensions.map((dimension) => <div className="dimension-row" key={dimension.name}><div><b>{dimension.name}</b><strong>{dimension.score}/2</strong></div><p>{dimension.assessment}</p>{dimension.evidence && <small>Evidence: “{dimension.evidence}”</small>}</div>)}</div>}
     </section>
