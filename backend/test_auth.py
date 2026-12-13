@@ -381,7 +381,7 @@ class AuthenticationTests(unittest.TestCase):
             'name': 'Client Tester',
             'password': 'client-test-password',
         })
-        for _ in range(5):
+        for _ in range(10):
             response = self.client.post('/api/auth/login', json={
                 'email': email,
                 'password': 'incorrect-password',

@@ -32,7 +32,7 @@ allowed_origins = [
 DB_PATH = Path(os.getenv("BRIEFREADY_DB_PATH", Path(__file__).resolve().parent / 'briefready.db'))
 SESSION_TTL_HOURS = 12
 PASSWORD_SCRYPT_N = 2 ** 14
-LOGIN_ATTEMPT_LIMIT = 5
+LOGIN_ATTEMPT_LIMIT = 10
 LOGIN_ATTEMPT_WINDOW = timedelta(minutes=15)
 LOGIN_BLOCK_DURATION = timedelta(minutes=15)
 bearer_scheme = HTTPBearer(auto_error=False)
