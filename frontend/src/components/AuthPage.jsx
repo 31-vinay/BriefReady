@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, LockKeyhole, Mail, MessageSquareText, Sparkles, UserRound } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, MessageSquareText, Sparkles, UserRound } from 'lucide-react';
 import { registerClient, signIn } from '../services/api.js';
 import './AuthPage.css';
 
@@ -9,6 +9,7 @@ export default function AuthPage({ onAuthenticated, notice, clearNotice }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -17,6 +18,7 @@ export default function AuthPage({ onAuthenticated, notice, clearNotice }) {
   const chooseWorkspace = (nextWorkspace) => {
     setWorkspace(nextWorkspace);
     setPassword('');
+    setShowPassword(false);
     setConfirmPassword('');
     setFormError('');
     clearNotice();
@@ -93,7 +95,10 @@ export default function AuthPage({ onAuthenticated, notice, clearNotice }) {
           <label htmlFor="auth-password">Password</label>
           <div className="auth-input-wrap">
             <LockKeyhole size={17} aria-hidden="true" />
-            <input id="auth-password" type="password" name="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" autoComplete={isRegistration ? 'new-password' : 'current-password'} minLength={8} maxLength={128} required />
+            <input id="auth-password" type={showPassword ? 'text' : 'password'} name="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" autoComplete={isRegistration ? 'new-password' : 'current-password'} minLength={8} maxLength={128} required />
+            <button className="auth-password-toggle" type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword}>
+              {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+            </button>
           </div>
 
           {isRegistration && (

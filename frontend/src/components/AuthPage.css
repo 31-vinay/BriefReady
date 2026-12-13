@@ -161,6 +161,27 @@
     outline: 0;
 }
 
+.auth-password-toggle {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    padding: 6px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: #74798c;
+}
+
+.auth-password-toggle:hover {
+    background: #f3f4f8;
+    color: #4946ad;
+}
+
+.auth-password-toggle:focus-visible {
+    outline: 2px solid #7772d4;
+    outline-offset: 1px;
+}
+
 .auth-error {
     padding: 10px 11px;
     border: 1px solid #f0d0ce;
