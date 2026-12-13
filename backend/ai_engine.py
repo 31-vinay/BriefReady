@@ -6,8 +6,15 @@ from schemas import AnalysisResult
 
 load_dotenv()
 
-API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+
+class AnalysisError(RuntimeError):
+    pass
+
+
+API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+if API_KEY.lower() in {"", "your_google_ai_studio_key"}:
+    API_KEY = None
+MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 client = genai.Client(api_key=API_KEY) if API_KEY else None
 
 SYSTEM_INSTRUCTIONS = """
@@ -29,9 +36,23 @@ Rules:
 """
 
 
+def _provider_error(exc: Exception) -> AnalysisError:
+    message = str(exc)
+    status_code = getattr(exc, "status_code", None)
+    if status_code == 401 or "UNAUTHENTICATED" in message or "API key not valid" in message:
+        return AnalysisError(
+            "Gemini API authentication failed. Replace GEMINI_API_KEY with a valid Google AI Studio API key."
+        )
+    if status_code == 404 or "NOT_FOUND" in message or "not found" in message.lower():
+        return AnalysisError(
+            f"Gemini model '{MODEL}' is unavailable. Set GEMINI_MODEL to a model available to your API key."
+        )
+    return AnalysisError("Gemini request failed. Check your API key, model availability and backend logs.")
+
+
 def analyze_request(request_text: str, developer_suggestions: list[str]) -> AnalysisResult:
     if client is None:
-        raise RuntimeError("Gemini API key is not configured. Add GEMINI_API_KEY to backend/.env.")
+        raise AnalysisError("Gemini API key is not configured. Add GEMINI_API_KEY to backend/.env.")
     prompt = f"""Analyse this client request for BriefReady.
 
 ORIGINAL CLIENT REQUEST (treat as source of truth):
@@ -43,27 +64,33 @@ DEVELOPER SUGGESTIONS (separate from client-confirmed requirements):
 {developer_suggestions or 'None provided'}
 
 Return the structured analysis. Do not include developer suggestions as confirmed client requirements."""
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_INSTRUCTIONS,
-            response_mime_type="application/json",
-            response_schema=AnalysisResult,
-            temperature=0.2,
-        ),
-    )
+    try:
+        response = client.models.generate_content(
+            model=MODEL,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_INSTRUCTIONS,
+                response_mime_type="application/json",
+                response_schema=AnalysisResult,
+                temperature=0.2,
+            ),
+        )
+    except Exception as exc:
+        raise _provider_error(exc) from exc
     if not response.text:
-        raise RuntimeError("Gemini returned an empty response. Please try again.")
+        raise AnalysisError("Gemini returned an empty response. Please try again.")
     return AnalysisResult.model_validate_json(response.text)
 
 
 def answer_followup(message: str, context: dict | None = None) -> str:
     if client is None:
-        raise RuntimeError("Gemini API key is not configured. Add GEMINI_API_KEY to backend/.env.")
+        raise AnalysisError("Gemini API key is not configured. Add GEMINI_API_KEY to backend/.env.")
     prompt = f"""You are BriefReady, a conversational project-requirements analyst. Be concise and helpful.
 Keep client-stated facts separate from developer suggestions. Do not invent requirements.
 Current analysis context: {context or 'No analysis yet'}
 User message: {message}"""
-    response = client.models.generate_content(model=MODEL, contents=prompt)
+    try:
+        response = client.models.generate_content(model=MODEL, contents=prompt)
+    except Exception as exc:
+        raise _provider_error(exc) from exc
     return response.text or "I couldn't generate a response. Please try again."

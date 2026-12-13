@@ -1,5 +1,6 @@
 backend/venv/
 backend/.env
+backend/.env.auth
 __pycache__/
 *.pyc
 frontend/node_modules/

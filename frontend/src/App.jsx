@@ -6,55 +6,21 @@ import {
   Sparkles,
   LayoutList,
   Menu,
-  MessageSquareText,
   ArrowUp,
   RefreshCw,
   X,
   CircleHelp,
+  LogOut,
 } from 'lucide-react';
+import AuthPage from './components/AuthPage.jsx';
+import WebsiteMockup from './components/WebsiteMockup';
+import { clearAuthToken, getCurrentUser, getJson, patchJson, postJson, signOut } from './services/api.js';
+import { estimateProjectCost, formatEstimateAmount } from './services/projectEstimate.js';
 import './App.css';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 const STORAGE_KEY = 'briefready-workspace-v2';
 const HISTORY_KEY = 'briefready-history-v1';
-const CLIENT_NAME_KEY = 'briefready-client-name-v1';
 const STARTER_REQUEST = 'We want a modern website with a booking feature. We need it ASAP. We will send the content later. The site should feel clean and professional with a gallery.';
-
-async function getJson(path) {
-  const response = await fetch(`${API_BASE}${path}`).catch(() => null);
-  if (!response) throw new Error('Cannot reach the BriefReady backend. Make sure FastAPI is running at http://127.0.0.1:8000.');
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || `Request failed (${response.status}).`);
-  return data;
-}
-
-async function patchJson(path, body) {
-  const response = await fetch(`${API_BASE}${path}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }).catch(() => null);
-  if (!response) throw new Error('Cannot reach the BriefReady backend. Make sure FastAPI is running at http://127.0.0.1:8000.');
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || `Request failed (${response.status}).`);
-  return data;
-}
-
-async function postJson(path, body) {
-  let response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new Error('Cannot reach the BriefReady backend. Make sure FastAPI is running at http://127.0.0.1:8000.');
-  }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || `Request failed (${response.status}).`);
-  return data;
-}
 
 function App() {
   const [requestText, setRequestText] = useState('');
@@ -63,6 +29,8 @@ function App() {
   const [brief, setBrief] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [developerSuggestions, setDeveloperSuggestions] = useState([]);
+  const [mockupChanges, setMockupChanges] = useState([]);
+  const [mockupGenerated, setMockupGenerated] = useState(false);
   const [suggestion, setSuggestion] = useState('');
   const [followup, setFollowup] = useState('');
   const [loading, setLoading] = useState(false);
@@ -72,21 +40,67 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760);
   const [history, setHistory] = useState([]);
   const [activeHistoryId, setActiveHistoryId] = useState(null);
-  const [roleMode, setRoleMode] = useState('developer');
-  const [clientName, setClientName] = useState(() => {
-    try { return localStorage.getItem(CLIENT_NAME_KEY) || ''; } catch { return ''; }
-  });
+  const [roleMode, setRoleMode] = useState('client');
+  const [authUser, setAuthUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
   const [clientPrompt, setClientPrompt] = useState('');
+  const [creatingClientPrompt, setCreatingClientPrompt] = useState(true);
   const [submissions, setSubmissions] = useState([]);
+  const [selectedClientSubmissionId, setSelectedClientSubmissionId] = useState(null);
+  const [savingClientAnswers, setSavingClientAnswers] = useState(false);
+  const [savingPrototypeFeedback, setSavingPrototypeFeedback] = useState(false);
+  const clientViewTouched = useRef(false);
   const [selectedSubmissionId, setSelectedSubmissionId] = useState(null);
   const [submissionLoading, setSubmissionLoading] = useState(false);
   const [refreshingSubmissions, setRefreshingSubmissions] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState('');
-  const hydrated = useRef(false);
+  const [hydratedUserId, setHydratedUserId] = useState(null);
 
   useEffect(() => {
+    let active = true;
+    getCurrentUser()
+      .then((user) => {
+        if (!active || !user) return;
+        setAuthUser(user);
+        setRoleMode(user.role);
+      })
+      .catch((authError) => {
+        if (authError.status !== 401) setError(authError.message);
+      })
+      .finally(() => { if (active) setAuthReady(true); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const expireSession = (event) => {
+      setAuthUser(null);
+      setSubmissions([]);
+      setError(event.detail || 'Your session expired. Please sign in again.');
+    };
+    window.addEventListener('briefready-auth-expired', expireSession);
+    return () => window.removeEventListener('briefready-auth-expired', expireSession);
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) {
+      setHydratedUserId(null);
+      return;
+    }
+
+    const userStorageKey = `${STORAGE_KEY}:${authUser.id}`;
+    const userHistoryKey = `${HISTORY_KEY}:${authUser.id}`;
+    setRequestText('');
+    setMessages([]);
+    setAnalysis(null);
+    setBrief(null);
+    setQuestions([]);
+    setDeveloperSuggestions([]);
+    setMockupChanges([]);
+    setMockupGenerated(false);
+    setActiveHistoryId(null);
+    setHistory([]);
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      const saved = JSON.parse(localStorage.getItem(userStorageKey) || 'null');
       if (saved) {
         setRequestText(saved.requestText || '');
         setMessages(saved.messages || []);
@@ -94,33 +108,40 @@ function App() {
         setBrief(saved.brief || saved.analysis?.brief || null);
         setQuestions(saved.questions || saved.analysis?.clarification_questions || []);
         setDeveloperSuggestions(saved.developerSuggestions || []);
+        setMockupChanges(saved.mockupChanges || []);
+        setMockupGenerated(Boolean(saved.mockupGenerated));
         setActiveHistoryId(saved.activeHistoryId || null);
       }
-      const savedHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      const savedHistory = JSON.parse(localStorage.getItem(userHistoryKey) || '[]');
       if (Array.isArray(savedHistory)) setHistory(savedHistory);
-      hydrated.current = true;
     } catch {
-      localStorage.removeItem(STORAGE_KEY);
+      try { localStorage.removeItem(userStorageKey); } catch { /* Storage may be unavailable. */ }
     }
-  }, []);
+    setHydratedUserId(authUser.id);
+  }, [authUser?.id]);
 
   useEffect(() => {
-    if (!hydrated.current) return;
+    if (!authUser || hydratedUserId !== authUser.id) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ requestText, messages, analysis, brief, questions, developerSuggestions, activeHistoryId }));
+      localStorage.setItem(`${STORAGE_KEY}:${authUser.id}`, JSON.stringify({ requestText, messages, analysis, brief, questions, developerSuggestions, mockupChanges, mockupGenerated, activeHistoryId }));
     } catch { /* Storage may be unavailable or full; the current session still works. */ }
-  }, [requestText, messages, analysis, brief, questions, developerSuggestions, activeHistoryId]);
+  }, [authUser?.id, hydratedUserId, requestText, messages, analysis, brief, questions, developerSuggestions, mockupChanges, mockupGenerated, activeHistoryId]);
 
   useEffect(() => {
-    getJson('/api/submissions').then(setSubmissions).catch((err) => setError(err.message));
-  }, []);
-
-  useEffect(() => {
-    try {
-      if (clientName.trim()) localStorage.setItem(CLIENT_NAME_KEY, clientName.trim());
-      else localStorage.removeItem(CLIENT_NAME_KEY);
-    } catch { /* The client name is only a convenience for finding this browser's submissions. */ }
-  }, [clientName]);
+    if (!authUser) return;
+    let active = true;
+    getJson('/api/submissions')
+      .then((items) => {
+        if (!active) return;
+        setSubmissions(items);
+        if (authUser.role === 'client' && !clientViewTouched.current) {
+          setSelectedClientSubmissionId(items[0]?.id || null);
+          setCreatingClientPrompt(items.length === 0);
+        }
+      })
+      .catch((err) => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [authUser?.id]);
 
   useEffect(() => {
     if (!selectedSubmissionId || roleMode !== 'developer') return;
@@ -128,24 +149,25 @@ function App() {
       patchJson(`/api/submissions/${selectedSubmissionId}`, {
         brief,
         clarification_questions: questions,
+        prototype: { changes: mockupChanges, generated: mockupGenerated },
       }).then((updated) => {
         setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
       }).catch(() => {});
     }, 700);
     return () => window.clearTimeout(timeout);
-  }, [brief, questions, selectedSubmissionId, roleMode]);
+  }, [brief, questions, mockupChanges, mockupGenerated, selectedSubmissionId, roleMode]);
 
   useEffect(() => {
-    if (!hydrated.current || (!analysis && messages.length === 0)) return;
+    if (!authUser || hydratedUserId !== authUser.id || (!analysis && messages.length === 0)) return;
     const id = activeHistoryId || `analysis-${Date.now()}`;
     if (!activeHistoryId) setActiveHistoryId(id);
     setHistory((old) => {
-      const snapshot = { id, updatedAt: Date.now(), requestText, messages, analysis, brief, questions, developerSuggestions };
+      const snapshot = { id, updatedAt: Date.now(), requestText, messages, analysis, brief, questions, developerSuggestions, mockupChanges, mockupGenerated };
       const next = [snapshot, ...old.filter((item) => item.id !== id)].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 25);
-      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch { /* Keep history for the current session. */ }
+      try { localStorage.setItem(`${HISTORY_KEY}:${authUser.id}`, JSON.stringify(next)); } catch { /* Keep history for the current session. */ }
       return next;
     });
-  }, [requestText, messages, analysis, brief, questions, developerSuggestions]);
+  }, [authUser?.id, hydratedUserId, requestText, messages, analysis, brief, questions, developerSuggestions, mockupChanges, mockupGenerated]);
 
   const title = useMemo(() => {
     const first = messages.find((item) => item.role === 'user');
@@ -153,11 +175,63 @@ function App() {
     return first.content.replace(/\s+/g, ' ').slice(0, 38) + (first.content.length > 38 ? '…' : '');
   }, [messages]);
 
+  const handleAuthenticated = (user) => {
+    setError('');
+    setSubmissions([]);
+    setSelectedSubmissionId(null);
+    setSelectedClientSubmissionId(null);
+    setSavingPrototypeFeedback(false);
+    clientViewTouched.current = false;
+    setCreatingClientPrompt(user.role === 'client');
+    setRefreshStatus('');
+    setRoleMode(user.role);
+    setAuthUser(user);
+  };
+
+  const handleLogout = async () => {
+    let logoutError = '';
+    try {
+      await signOut();
+    } catch (err) {
+      logoutError = err.message;
+    } finally {
+      setAuthUser(null);
+      setSubmissions([]);
+      setSelectedSubmissionId(null);
+      setSelectedClientSubmissionId(null);
+      setError(logoutError);
+    }
+  };
+
   const resetWorkspace = () => {
     setRequestText(''); setMessages([]); setAnalysis(null); setBrief(null); setQuestions([]);
     setDeveloperSuggestions([]); setSuggestion(''); setFollowup(''); setError('');
+    setMockupChanges([]); setMockupGenerated(false);
     setActiveFinding(null); setEditingBrief(false); setActiveHistoryId(null);
-    localStorage.removeItem(STORAGE_KEY);
+    if (authUser) localStorage.removeItem(`${STORAGE_KEY}:${authUser.id}`);
+  };
+
+  const handleHome = async () => {
+    if (roleMode === 'developer') {
+      if (selectedSubmissionId) {
+        try {
+          const updated = await patchJson(`/api/submissions/${selectedSubmissionId}`, {
+            brief,
+            clarification_questions: questions,
+          });
+          setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
+        } catch (err) {
+          setError(err.message);
+          return;
+        }
+      }
+      resetWorkspace();
+      setSelectedSubmissionId(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    document.querySelector('.client-workspace')?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openHistoryItem = (item) => {
@@ -167,6 +241,8 @@ function App() {
     setBrief(item.brief || item.analysis?.brief || null);
     setQuestions(item.questions || item.analysis?.clarification_questions || []);
     setDeveloperSuggestions(item.developerSuggestions || []);
+    setMockupChanges(item.mockupChanges || []);
+    setMockupGenerated(Boolean(item.mockupGenerated));
     setActiveHistoryId(item.id);
     setSuggestion(''); setFollowup(''); setError(''); setActiveFinding(null);
     setEditingBrief(false);
@@ -178,7 +254,13 @@ function App() {
     setRefreshingSubmissions(true);
     setRefreshStatus('Refreshing updates…');
     try {
-      setSubmissions(await getJson('/api/submissions'));
+      const items = await getJson('/api/submissions');
+      setSubmissions(items);
+      if (roleMode === 'client' && !creatingClientPrompt
+        && !items.some((item) => item.id === selectedClientSubmissionId)) {
+        setSelectedClientSubmissionId(items[0]?.id || null);
+        if (items.length === 0) setCreatingClientPrompt(true);
+      }
       setError('');
       setRefreshStatus('Updated just now');
     } catch (err) {
@@ -195,12 +277,12 @@ function App() {
     setSubmissionLoading(true);
     setError('');
     try {
-      const created = await postJson('/api/submissions', {
-        client_name: clientName.trim() || 'Anonymous client',
-        prompt,
-      });
+      const created = await postJson('/api/submissions', { prompt });
       setSubmissions((old) => [created, ...old]);
       setClientPrompt('');
+      setSelectedClientSubmissionId(created.id);
+      clientViewTouched.current = true;
+      setCreatingClientPrompt(false);
       setError('Your idea was submitted to the developer.');
       window.setTimeout(() => setError((old) => old === 'Your idea was submitted to the developer.' ? '' : old), 2600);
     } catch (err) {
@@ -208,6 +290,55 @@ function App() {
     } finally {
       setSubmissionLoading(false);
     }
+  };
+
+  const saveClientAnswers = async (submissionId, answers) => {
+    if (savingClientAnswers) return;
+    setSavingClientAnswers(true);
+    setError('');
+    try {
+      const updated = await patchJson(`/api/submissions/${submissionId}/answers`, { answers });
+      setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
+      setError('Your answers were sent to the developer.');
+      window.setTimeout(() => setError((old) => old === 'Your answers were sent to the developer.' ? '' : old), 3000);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingClientAnswers(false);
+    }
+  };
+
+  const savePrototypeFeedback = async (submissionId, message) => {
+    if (savingPrototypeFeedback) return;
+    setSavingPrototypeFeedback(true);
+    setError('');
+    try {
+      const updated = await postJson(`/api/submissions/${submissionId}/prototype-feedback`, { message });
+      setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
+      setError('Your prototype feedback was sent to the developer.');
+      window.setTimeout(() => setError((old) => old === 'Your prototype feedback was sent to the developer.' ? '' : old), 3000);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingPrototypeFeedback(false);
+    }
+  };
+
+  const startNewClientPrompt = () => {
+    clientViewTouched.current = true;
+    setClientPrompt('');
+    setSelectedClientSubmissionId(null);
+    setCreatingClientPrompt(true);
+    setError('');
+    if (window.innerWidth <= 760) setSidebarOpen(false);
+  };
+
+  const selectClientSubmission = (item) => {
+    clientViewTouched.current = true;
+    setSelectedClientSubmissionId(item.id);
+    setCreatingClientPrompt(false);
+    setError('');
+    if (window.innerWidth <= 760) setSidebarOpen(false);
   };
 
   const openSubmission = (item) => {
@@ -218,6 +349,8 @@ function App() {
     setBrief(item.brief || item.analysis?.brief || null);
     setQuestions(item.clarification_questions?.length ? item.clarification_questions : item.analysis?.clarification_questions || []);
     setDeveloperSuggestions([]);
+    setMockupChanges(item.prototype?.changes || []);
+    setMockupGenerated(Boolean(item.prototype?.generated));
     setError('');
     setActiveFinding(null);
     setEditingBrief(false);
@@ -240,7 +373,9 @@ function App() {
     event.stopPropagation();
     setHistory((old) => {
       const next = old.filter((item) => item.id !== id);
-      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch { /* Keep history for the current session. */ }
+      if (authUser) {
+        try { localStorage.setItem(`${HISTORY_KEY}:${authUser.id}`, JSON.stringify(next)); } catch { /* Keep history for the current session. */ }
+      }
       return next;
     });
     if (activeHistoryId === id) resetWorkspace();
@@ -257,6 +392,7 @@ function App() {
     try {
       const result = await postJson('/api/analyze', { request_text: cleanText, developer_suggestions: suggestions });
       setAnalysis(result);
+      setMockupChanges([]); setMockupGenerated(false);
       setBrief((old) => ({ ...(result.brief || {}), ...(old?.deliverables_checklist ? { deliverables_checklist: old.deliverables_checklist } : {}) }));
       setQuestions(result.clarification_questions || []);
       if (roleMode === 'developer' && submissionId) {
@@ -320,7 +456,11 @@ function App() {
   const briefText = () => {
     if (!brief) return '';
     const list = (values) => (values || []).map((value) => `- ${value}`).join('\n') || '- To be confirmed';
-    return `PROJECT BRIEF\n\nProject type: ${brief.project_type || 'To be confirmed'}\nObjective: ${brief.objective || 'To be confirmed'}\n\nDeliverables:\n${list(brief.deliverables)}\n\nFeatures:\n${list(brief.features)}\n\nContent & responsibilities: ${brief.content_responsibilities || 'To be confirmed'}\nDeadline: ${brief.deadline || 'To be confirmed'}\nBudget: ${brief.budget || 'To be confirmed'}\n\nConstraints:\n${list(brief.constraints)}\n\nAcceptance criteria: ${brief.acceptance_criteria || 'To be confirmed'}\n\nOpen decisions:\n${list(brief.open_decisions)}`;
+    const estimate = analysis ? estimateProjectCost(analysis, brief) : null;
+    const estimateText = estimate
+      ? `\nIndicative build cost: ${formatEstimateAmount(estimate.low)} – ${formatEstimateAmount(estimate.high)}\n\nEstimated cost breakdown:\n${estimate.breakdown.map((item) => `- ${item.label}: ${formatEstimateAmount(item.low)} – ${formatEstimateAmount(item.high)}`).join('\n')}\n`
+      : '';
+    return `PROJECT BRIEF\n\nProject type: ${brief.project_type || 'To be confirmed'}\nObjective: ${brief.objective || 'To be confirmed'}${estimateText}\n\nDeliverables:\n${list(brief.deliverables)}\n\nFeatures:\n${list(brief.features)}\n\nContent & responsibilities: ${brief.content_responsibilities || 'To be confirmed'}\nDeadline: ${brief.deadline || 'To be confirmed'}\nBudget: ${brief.budget || 'To be confirmed'}\n\nConstraints:\n${list(brief.constraints)}\n\nAcceptance criteria: ${brief.acceptance_criteria || 'To be confirmed'}\n\nOpen decisions:\n${list(brief.open_decisions)}`;
   };
   const questionsText = questions.map((question, index) => `${index + 1}. ${question}`).join('\n');
   const downloadBrief = () => {
@@ -330,17 +470,51 @@ function App() {
     URL.revokeObjectURL(url);
   };
 
+  if (!authReady || (authUser && hydratedUserId !== authUser.id)) {
+    return <main className="auth-page"><p className="auth-loading">Checking your sign-in…</p></main>;
+  }
+  if (!authUser) {
+    return <AuthPage onAuthenticated={handleAuthenticated} notice={error} clearNotice={() => setError('')} />;
+  }
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? '' : 'sidebar--closed'}`}>
-        <div className="brand"><div className="brand-icon">B</div>{sidebarOpen && <div><strong>BriefReady</strong><small>PROJECT CLARITY AI</small></div>}</div>
-        <button className="new-analysis" onClick={resetWorkspace} aria-label="Start a new analysis"><Plus size={17} />{sidebarOpen && 'New analysis'}</button>
-        {sidebarOpen && <div className="side-caption">WORKSPACE</div>}
-        <button className="nav-item nav-item--active" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="AI analyst"><Sparkles size={16} />{sidebarOpen && 'AI analyst'}</button>
-        <button className="nav-item" onClick={() => document.getElementById('analysis-output')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} aria-label="Analysis and brief"><LayoutList size={16} />{sidebarOpen && 'Analysis & brief'}</button>
+        <button type="button" className="brand" onClick={handleHome} aria-label="Go to home">
+          <div className="brand-icon">B</div>
+          {sidebarOpen && <div><strong>BriefReady</strong><small>PROJECT CLARITY AI</small></div>}
+        </button>
+        {roleMode === 'developer' && <button className="new-analysis" onClick={resetWorkspace} aria-label="Start a new analysis"><Plus size={17} />{sidebarOpen && 'New analysis'}</button>}
+        {roleMode === 'client' && <button className="new-analysis" onClick={startNewClientPrompt} aria-label="Start a new prompt"><Plus size={17} />{sidebarOpen && 'New prompt'}</button>}
+        {sidebarOpen && roleMode === 'client' && (
+          <section className="inbox-section client-prompt-list">
+            <div className="history-heading"><span>YOUR PROMPTS</span><b>{submissions.length}</b></div>
+            <div className="inbox-list">
+              {submissions.length === 0
+                ? <p className="history-empty">Your submitted prompts will appear here.</p>
+                : [...submissions]
+                  .sort((left, right) => new Date(right.created_at) - new Date(left.created_at))
+                  .map((item) => (
+                    <button
+                      key={item.id}
+                      className={`inbox-item ${selectedClientSubmissionId === item.id ? 'inbox-item--active' : ''}`}
+                      onClick={() => selectClientSubmission(item)}
+                      aria-pressed={selectedClientSubmissionId === item.id && !creatingClientPrompt}
+                    >
+                      <span className="inbox-name">{item.status.replace('_', ' ')}</span>
+                      <span className="inbox-prompt">{item.prompt}</span>
+                      <small>{new Date(item.created_at || item.updated_at).toLocaleDateString()}</small>
+                    </button>
+                  ))}
+            </div>
+          </section>
+        )}
+        {sidebarOpen && roleMode === 'developer' && <div className="side-caption">WORKSPACE</div>}
+        {roleMode === 'developer' && <button className="nav-item nav-item--active" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="AI analyst"><Sparkles size={16} />{sidebarOpen && 'AI analyst'}</button>}
+        {roleMode === 'developer' && <button className="nav-item" onClick={() => document.getElementById('analysis-output')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} aria-label="Analysis and brief"><LayoutList size={16} />{sidebarOpen && 'Analysis & brief'}</button>}
         {sidebarOpen && roleMode === 'developer' && (
           <section className="inbox-section">
-            <div className="history-heading"><span>CLIENT INBOX</span><b>{submissions.length}</b></div>
+            <div className="history-heading"><span>CLIENT INBOX</span><button type="button" className="inbox-refresh-button" onClick={refreshSubmissions} disabled={refreshingSubmissions} aria-label="Refresh client inbox" title="Refresh client inbox"><RefreshCw size={12} className={refreshingSubmissions ? 'client-refresh-icon--spinning' : ''} /></button><b>{submissions.length}</b></div>
             <div className="inbox-list">
               {submissions.length === 0 ? <p className="history-empty">No client ideas received yet.</p> : submissions.map((item) => (
                 <button key={item.id} className={`inbox-item ${selectedSubmissionId === item.id ? 'inbox-item--active' : ''}`} onClick={() => openSubmission(item)}>
@@ -353,27 +527,22 @@ function App() {
           </section>
         )}
         <div className="sidebar-bottom">
-          <div className="workspace-user"><div className="user-avatar">U</div>{sidebarOpen && <div><b>Your workspace</b><small>Saved in this browser</small></div>}</div>
+          <div className="workspace-user"><div className="user-avatar">{(authUser.name || authUser.email)[0].toUpperCase()}</div>{sidebarOpen && <div><b>{authUser.name || `${roleMode === 'developer' ? 'Developer' : 'Client'} workspace`}</b><small>{authUser.email}</small></div>}</div>
           <button className="nav-item" onClick={() => setSidebarOpen((value) => !value)} aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}>{sidebarOpen ? <PanelLeftClose size={16} /> : <PanelRightOpen size={16} />}{sidebarOpen && 'Collapse sidebar'}</button>
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
-          <div className="topbar-title"><button className="mobile-toggle" onClick={() => setSidebarOpen((value) => !value)} aria-label="Toggle sidebar" aria-expanded={sidebarOpen}><Menu size={18} /></button><span>Workspace</span><i>/</i><b>{title}</b></div>
+          <div className="topbar-title"><button className="mobile-toggle" onClick={() => setSidebarOpen((value) => !value)} aria-label="Toggle sidebar" aria-expanded={sidebarOpen}><Menu size={18} /></button><span>Workspace</span><i>/</i><b>{roleMode === 'client' ? 'Client workspace' : title}</b></div>
           <div className="topbar-actions">
-            <div className="role-switch" aria-label="Choose workspace role">
-              <button className={roleMode === 'client' ? 'role-switch--active' : ''} onClick={() => { setRoleMode('client'); setError(''); refreshSubmissions(); }}>Client</button>
-              <button className={roleMode === 'developer' ? 'role-switch--active' : ''} onClick={() => { setRoleMode('developer'); setError(''); refreshSubmissions(); }}>Developer</button>
-            </div>
-            <div className="topbar-status"><span className="status-dot" /> Gemini-powered analyst <span className="top-user">U</span></div>
+            <div className="topbar-status"><span className="status-dot" /> Gemini-powered analyst</div>
+            <div className="authenticated-user"><span>{authUser.name || authUser.email}</span><button onClick={handleLogout}><LogOut size={15} />Sign out</button></div>
           </div>
         </header>
 
         {roleMode === 'client' ? (
           <ClientWorkspace
-            clientName={clientName}
-            setClientName={setClientName}
             clientPrompt={clientPrompt}
             setClientPrompt={setClientPrompt}
             submitClientPrompt={submitClientPrompt}
@@ -384,6 +553,12 @@ function App() {
             refreshStatus={refreshStatus}
             error={error}
             setError={setError}
+            creatingPrompt={creatingClientPrompt}
+            selectedSubmission={submissions.find((item) => item.id === selectedClientSubmissionId) || null}
+            saveClientAnswers={saveClientAnswers}
+            savingClientAnswers={savingClientAnswers}
+            savePrototypeFeedback={savePrototypeFeedback}
+            savingPrototypeFeedback={savingPrototypeFeedback}
           />
         ) : (
         <>
@@ -409,7 +584,7 @@ function App() {
                   </article>
                 ))}
                 {loading && <div className="loading-line"><span className="spinner" /> {analysis ? 'BriefReady is thinking…' : 'Analysing the client request…'}</div>}
-                {analysis && <AnalysisWorkspace analysis={analysis} brief={brief} setBrief={setBrief} questions={questions} setQuestions={setQuestions} editingBrief={editingBrief} setEditingBrief={setEditingBrief} activeFinding={activeFinding} setActiveFinding={setActiveFinding} briefText={briefText} questionsText={questionsText} copyText={copyText} downloadBrief={downloadBrief} />}
+                {analysis && <AnalysisWorkspace analysis={analysis} brief={brief} setBrief={setBrief} questions={questions} setQuestions={setQuestions} clientAnswers={submissions.find((item) => item.id === selectedSubmissionId)?.client_answers || []} prototypeFeedback={submissions.find((item) => item.id === selectedSubmissionId)?.prototype_feedback || []} editingBrief={editingBrief} setEditingBrief={setEditingBrief} activeFinding={activeFinding} setActiveFinding={setActiveFinding} briefText={briefText} questionsText={questionsText} copyText={copyText} downloadBrief={downloadBrief} mockupChanges={mockupChanges} setMockupChanges={setMockupChanges} mockupGenerated={mockupGenerated} setMockupGenerated={setMockupGenerated} />}
               </div>
             )}
           </div>
@@ -431,15 +606,38 @@ function App() {
   );
 }
 
-function ClientWorkspace({ clientName, setClientName, clientPrompt, setClientPrompt, submitClientPrompt, submissionLoading, submissions, refreshSubmissions, refreshingSubmissions, refreshStatus, error, setError }) {
-  const ownSubmissions = submissions
-    .filter((item) => item.client_name === (clientName.trim() || 'Anonymous client'))
-    .sort((left, right) => new Date(right.created_at) - new Date(left.created_at));
+function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, submissionLoading, selectedSubmission, creatingPrompt, refreshSubmissions, refreshingSubmissions, refreshStatus, error, setError, saveClientAnswers, savingClientAnswers, savePrototypeFeedback, savingPrototypeFeedback }) {
+  const questions = (selectedSubmission?.clarification_questions || []).filter((question) => typeof question === 'string' && question.trim());
+  const [answers, setAnswers] = useState([]);
+  const hasSavedAnswers = questions.length > 0 && questions.every((question) =>
+    selectedSubmission?.client_answers?.some((answer) => answer.question === question && typeof answer.answer === 'string' && answer.answer.trim())
+  );
+
+  useEffect(() => {
+    const savedAnswers = selectedSubmission?.client_answers || [];
+    setAnswers(questions.map((question) =>
+      savedAnswers.find((answer) => answer.question === question)?.answer || ''
+    ));
+  }, [selectedSubmission?.id, selectedSubmission?.clarification_questions, selectedSubmission?.client_answers]);
+
+  const submitAnswers = (event) => {
+    event.preventDefault();
+    const responses = questions.map((question, index) => ({
+      question,
+      answer: (answers[index] || '').trim(),
+    }));
+    if (responses.some((response) => !response.answer)) {
+      setError('Please answer every developer question before sending.');
+      return;
+    }
+    saveClientAnswers(selectedSubmission.id, responses);
+  };
+
   return (
     <section className="client-workspace">
       <div className="client-workspace-inner">
         <div className="client-heading">
-          <div><span className="eyebrow">CLIENT WORKSPACE</span><h1>Share your project idea</h1><p>Submit the brief as you see it. A developer can ask questions and add suggestions that remain visible here.</p></div>
+          <div><span className="eyebrow">CLIENT WORKSPACE</span><h1>{creatingPrompt ? 'Share a new project idea' : 'Project request'}</h1><p>{creatingPrompt ? 'Describe your project for the developer. After submission, you can find it in Your prompts.' : 'Review your submitted prompt, estimated cost, and developer questions.'}</p></div>
           <div className="client-refresh-control">
             <button className="client-refresh" onClick={refreshSubmissions} type="button" disabled={refreshingSubmissions}>
               <RefreshCw size={14} className={refreshingSubmissions ? 'client-refresh-icon--spinning' : ''} />
@@ -448,25 +646,80 @@ function ClientWorkspace({ clientName, setClientName, clientPrompt, setClientPro
             <span className={`client-refresh-status ${refreshStatus === 'Refresh failed' ? 'client-refresh-status--error' : ''}`} role="status" aria-live="polite">{refreshStatus}</span>
           </div>
         </div>
-        <div className="client-grid">
-          <div className="client-composer-card">
-            <label><span>Your name</span><input value={clientName} onChange={(event) => setClientName(event.target.value)} placeholder="Use the name from prior submissions" /></label>
-            <label><span>Project idea or prompt</span><textarea value={clientPrompt} onChange={(event) => setClientPrompt(event.target.value)} placeholder="Describe what you want, who it is for, and what matters most…" rows={8} /></label>
-            {error && <div className="client-notice" role="status">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X size={14} /></button></div>}
-            <button className="client-submit" onClick={submitClientPrompt} disabled={submissionLoading || clientPrompt.trim().length < 15}><ArrowUp size={17} />{submissionLoading ? 'Submitting…' : 'Submit to developer'}</button>
+        {error && <div className={`client-notice ${error.startsWith('Your idea was submitted') || error.startsWith('Your answers were sent') ? '' : 'client-notice--error'}`} role="status">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X size={14} /></button></div>}
+        {creatingPrompt ? (
+          <div className="client-compose-layout">
+            <div className="client-composer-card">
+              <label><span>Project idea or prompt</span><textarea value={clientPrompt} onChange={(event) => setClientPrompt(event.target.value)} placeholder="Describe what you want, who it is for, and what matters most…" rows={8} /></label>
+              <button className="client-submit" onClick={submitClientPrompt} disabled={submissionLoading || clientPrompt.trim().length < 15}><ArrowUp size={17} />{submissionLoading ? 'Submitting…' : 'Submit to developer'}</button>
+            </div>
           </div>
-          <aside className="client-updates">
-            <div className="client-updates-heading"><b>Prompt history</b><span>{ownSubmissions.length}</span></div>
-            {ownSubmissions.length === 0 ? <p className="client-empty">{clientName.trim() ? 'Your submitted prompts and developer feedback will appear here.' : 'Enter the same client name used for prior submissions to see their history and feedback.'}</p> : ownSubmissions.map((item) => (
-              <article className="client-submission" key={item.id}>
-                <div className="client-submission-top"><b>{item.status.replace('_', ' ')}</b><small>Submitted {new Date(item.created_at || item.updated_at).toLocaleDateString()}</small></div>
-                <p className="client-prompt">{item.prompt}</p>
-                {item.developer_notes?.length > 0 && <div className="client-feedback"><span>Developer suggestions</span>{item.developer_notes.map((note, index) => <p key={index}>{note}</p>)}</div>}
-                {item.clarification_questions?.length > 0 && <div className="client-feedback client-feedback--questions"><span>Developer questions</span>{item.clarification_questions.map((question, index) => <p key={index}>{question}</p>)}</div>}
+        ) : selectedSubmission ? (
+          <div className="client-detail-grid">
+            <div className="client-project-main">
+              <article className="client-request-card">
+                <div className="client-submission-top">
+                  <b>{selectedSubmission.status.replace('_', ' ')}</b>
+                  <small>Submitted {new Date(selectedSubmission.created_at || selectedSubmission.updated_at).toLocaleDateString()}</small>
+                </div>
+                <h2>Your project prompt</h2>
+                <p className="client-prompt">{selectedSubmission.prompt}</p>
+                {selectedSubmission.developer_notes?.length > 0 && (
+                  <div className="client-feedback">
+                    <span>Developer suggestions</span>
+                    {selectedSubmission.developer_notes.map((note, index) => <p key={index}>{note}</p>)}
+                  </div>
+                )}
               </article>
-            ))}
-          </aside>
-        </div>
+              {selectedSubmission.analysis
+                ? <ProjectEstimate analysis={selectedSubmission.analysis} brief={selectedSubmission.brief || selectedSubmission.analysis.brief} />
+                : <div className="client-estimate-pending"><b>Cost estimate</b><p>A cost estimate will appear here after a developer reviews your project scope.</p></div>}
+            </div>
+            <div className="client-project-updates">
+              <section className="client-feedback client-feedback--questions">
+                <span>Questions from your developer</span>
+                {questions.length > 0 ? (
+                  <form className="client-answers-form" onSubmit={submitAnswers}>
+                    {questions.map((question, index) => (
+                      <label key={`${index}-${question}`}>
+                        <span>{index + 1}. {question}</span>
+                        <textarea
+                          rows={3}
+                          value={answers[index] || ''}
+                          onChange={(event) => setAnswers((old) => old.map((answer, answerIndex) => answerIndex === index ? event.target.value : answer))}
+                          placeholder="Type your answer…"
+                          maxLength={4000}
+                          required
+                        />
+                      </label>
+                    ))}
+                    <button className="client-submit" type="submit" disabled={savingClientAnswers || answers.length !== questions.length || answers.some((answer) => !answer.trim())}>
+                      {savingClientAnswers ? 'Sending answers…' : hasSavedAnswers ? 'Update answers' : 'Send answers to developer'}
+                    </button>
+                    {hasSavedAnswers && <small className="client-answer-saved">Your answers have been shared with the developer.</small>}
+                  </form>
+                ) : <p>{selectedSubmission.analysis ? 'No follow-up questions yet.' : 'Questions will appear here after your developer reviews this request.'}</p>}
+              </section>
+            </div>
+            {selectedSubmission.analysis && selectedSubmission.prototype?.generated && (
+              <div className="client-prototype-fullwidth">
+                <WebsiteMockup
+                  analysis={selectedSubmission.analysis}
+                  changes={selectedSubmission.prototype.changes || []}
+                  generated
+                  audience="client"
+                  feedback={selectedSubmission.prototype_feedback || []}
+                  onFeedback={(message) => savePrototypeFeedback(selectedSubmission.id, message)}
+                  savingFeedback={savingPrototypeFeedback}
+                />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="client-empty-state">
+            <p>No prompts yet. Start by sharing your project idea.</p>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -515,7 +768,26 @@ function buildDeliverablesChecklist(analysis) {
   }));
 }
 
-function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions, editingBrief, setEditingBrief, activeFinding, setActiveFinding, briefText, questionsText, copyText, downloadBrief }) {
+function ProjectEstimate({ analysis, brief, compact = false }) {
+  const estimate = estimateProjectCost(analysis, brief);
+  return (
+    <div className={`project-estimate ${compact ? 'project-estimate--compact' : ''}`}>
+      <span>Estimated project cost</span>
+      <strong>{formatEstimateAmount(estimate.low)} – {formatEstimateAmount(estimate.high)}</strong>
+      <div className="project-estimate-breakdown" aria-label="Cost breakdown">
+        {estimate.breakdown.map((item) => (
+          <div key={item.label}>
+            <span>{item.label}</span>
+            <strong>{formatEstimateAmount(item.low)} – {formatEstimateAmount(item.high)}</strong>
+          </div>
+        ))}
+      </div>
+      <small>Indicative estimate only. Domain, hosting, paid services, and ongoing maintenance are separate. Final cost depends on the confirmed scope.</small>
+    </div>
+  );
+}
+
+function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions, clientAnswers, prototypeFeedback, editingBrief, setEditingBrief, activeFinding, setActiveFinding, briefText, questionsText, copyText, downloadBrief, mockupChanges, setMockupChanges, mockupGenerated, setMockupGenerated }) {
   const requirements = analysis.requirements || [];
   const counts = requirements.reduce((acc, item) => ({ ...acc, [item.status]: (acc[item.status] || 0) + 1 }), {});
   const dimensions = analysis.clarity_dimensions || [];
@@ -532,13 +804,49 @@ function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions,
       <div className="analysis-heading"><div><span className="eyebrow">ANALYSIS COMPLETE</span><h2>Here's what I found</h2><p>{analysis.summary}</p></div><div className="clarity-score"><strong>{analysis.clarity_score ?? 0}</strong><span>/ 100<br />Clarity</span></div></div>
       <div className="status-summary"><span className="summary-confirmed">● {counts.confirmed || 0} Confirmed</span><span className="summary-unclear">● {counts.unclear || 0} Unclear</span><span className="summary-missing">● {counts.missing || 0} Missing</span></div>
       <div className="analysis-grid">
-        <section className="panel panel-original"><div className="panel-heading"><span>01</span><div><h3>Original request</h3><small>Select a highlight to inspect its finding</small></div></div><HighlightedRequest text={analysis.original_request || ''} requirements={requirements} activeFinding={activeFinding} setActiveFinding={setActiveFinding} /><div className="legend"><span><i className="legend-confirmed" />Confirmed</span><span><i className="legend-unclear" />Unclear</span><span><i className="legend-missing" />Missing (no quote)</span></div></section>
-        <section className="panel panel-findings"><div className="panel-heading"><span>02</span><div><h3>Findings</h3><small>{requirements.length} extracted items</small></div></div><div className="finding-list">{requirements.map((item) => <button key={item.id} className={`finding-card finding-card--${item.status} ${activeFinding === item.id ? 'finding-card--active' : ''}`} onClick={() => setActiveFinding(activeFinding === item.id ? null : item.id)}><div className="finding-status">{item.status}</div>{item.evidence && <blockquote>“{item.evidence}”</blockquote>}<b>{item.label}</b><p>{item.reason}</p></button>)}</div>{active && <div className="finding-detail"><b>{active.label}</b><p>{active.interpretation}</p></div>}{analysis.vague_terms?.length > 0 && <div className="vague-terms"><b>Vague wording</b><p>{analysis.vague_terms.join(' · ')}</p></div>}</section>
-        <section className="panel panel-brief"><div className="panel-heading"><span>03</span><div><h3>Project brief</h3><small>Editable working draft</small></div></div>{brief && <div className="brief-fields">{fields.map(([key, label]) => <label key={key}><span>{label}</span>{editingBrief ? <textarea rows={key === 'objective' || key === 'acceptance_criteria' ? 3 : 2} value={brief[key] || ''} onChange={(event) => setBrief((old) => ({ ...old, [key]: event.target.value }))} /> : <div className="brief-value">{brief[key] || 'To be confirmed'}</div>}</label>)}{['features', 'deliverables', 'constraints', 'open_decisions'].map((key) => <label key={key}><span>{key.replaceAll('_', ' ')}</span>{editingBrief ? <textarea rows={3} value={(brief[key] || []).join('\n')} onChange={(event) => updateList(key, event.target.value)} /> : <div className="brief-value">{(brief[key] || []).join(', ') || 'To be confirmed'}</div>}</label>)}</div>}
+        <div className="analysis-left-stack">
+          <section className="panel panel-original"><div className="panel-heading"><span>01</span><div><h3>Original request</h3><small>Select a highlight to inspect its finding</small></div></div><HighlightedRequest text={analysis.original_request || ''} requirements={requirements} activeFinding={activeFinding} setActiveFinding={setActiveFinding} /><div className="legend"><span><i className="legend-confirmed" />Confirmed</span><span><i className="legend-unclear" />Unclear</span><span><i className="legend-missing" />Missing (no quote)</span></div></section>
+          <section className="panel panel-findings"><div className="panel-heading"><span>02</span><div><h3>Findings</h3><small>{requirements.length} extracted items</small></div></div><div className="finding-list">{requirements.map((item) => <button key={item.id} className={`finding-card finding-card--${item.status} ${activeFinding === item.id ? 'finding-card--active' : ''}`} onClick={() => setActiveFinding(activeFinding === item.id ? null : item.id)}><div className="finding-status">{item.status}</div>{item.evidence && <blockquote>“{item.evidence}”</blockquote>}<b>{item.label}</b><p>{item.reason}</p></button>)}</div>{active && <div className="finding-detail"><b>{active.label}</b><p>{active.interpretation}</p></div>}{analysis.vague_terms?.length > 0 && <div className="vague-terms"><b>Vague wording</b><p>{analysis.vague_terms.join(' · ')}</p></div>}</section>
+        </div>
+        <section className="panel panel-brief">
+          <div className="panel-heading"><span>03</span><div><h3>Project brief</h3><small>Editable working draft</small></div></div>
+          <ProjectEstimate analysis={analysis} brief={brief} compact />
+          {brief && (
+            <div className="brief-fields">
+              {fields.map(([key, label]) => (
+                <label key={key}>
+                  <span>{label}</span>
+                  {editingBrief
+                    ? <textarea rows={key === 'objective' || key === 'acceptance_criteria' ? 3 : 2} value={brief[key] || ''} onChange={(event) => setBrief((old) => ({ ...old, [key]: event.target.value }))} />
+                    : <div className="brief-value">{brief[key] || 'To be confirmed'}</div>}
+                </label>
+              ))}
+              {['features', 'deliverables', 'constraints', 'open_decisions'].map((key) => (
+                <label key={key}>
+                  <span>{key.replaceAll('_', ' ')}</span>
+                  {editingBrief
+                    ? <textarea rows={3} value={(brief[key] || []).join('\n')} onChange={(event) => updateList(key, event.target.value)} />
+                    : <div className="brief-value">{(brief[key] || []).join(', ') || 'To be confirmed'}</div>}
+                </label>
+              ))}
+            </div>
+          )}
           <button className="link-button" onClick={() => setEditingBrief((value) => !value)}>{editingBrief ? '✓ Finish editing' : '✎ Edit brief'}</button>
           <div className="question-section"><div className="question-heading"><b>Clarification questions</b><span>{questions.length}</span></div>{questions.map((question, index) => <div className="question-row" key={index}><span>{index + 1}.</span><textarea rows={2} value={question} onChange={(event) => setQuestions((old) => old.map((item, i) => i === index ? event.target.value : item))} /><button title="Remove question" onClick={() => setQuestions((old) => old.filter((_, i) => i !== index))}>×</button></div>)}<button className="link-button" onClick={() => setQuestions((old) => [...old, ''])}>＋ Add question</button></div>
+          {clientAnswers.length > 0 && (
+            <section className="client-answers-box">
+              <h4>Client answers</h4>
+              {clientAnswers.map((item, index) => (
+                <div className="client-answer-item" key={`${index}-${item.question}`}>
+                  <b>{item.question}</b>
+                  <p>{item.answer}</p>
+                </div>
+              ))}
+            </section>
+          )}
           <div className="brief-actions"><button className="button-primary" onClick={() => copyText(briefText())}>Copy brief</button><button className="button-secondary" onClick={() => copyText(questionsText())}>Copy questions</button><button className="button-secondary" onClick={downloadBrief}>Download</button></div>
         </section>
+        <div className="dimension-list">{dimensions.map((dimension) => <div className="dimension-row" key={dimension.name}><div><b>{dimension.name}</b><strong>{dimension.score}/2</strong></div><p>{dimension.assessment}</p>{dimension.evidence && <small>Evidence: “{dimension.evidence}”</small>}</div>)}</div>
       </div>
       <section className="panel deliverables-checklist">
         <div className="checklist-heading">
@@ -562,7 +870,7 @@ function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions,
           ))}
         </div>
       </section>
-      <div className="dimension-list">{dimensions.map((dimension) => <div className="dimension-row" key={dimension.name}><div><b>{dimension.name}</b><strong>{dimension.score}/2</strong></div><p>{dimension.assessment}</p>{dimension.evidence && <small>Evidence: “{dimension.evidence}”</small>}</div>)}</div>
+      <WebsiteMockup analysis={analysis} changes={mockupChanges} onChangesChange={setMockupChanges} generated={mockupGenerated} onGeneratedChange={setMockupGenerated} feedback={prototypeFeedback} />
     </section>
   );
 }

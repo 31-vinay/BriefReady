@@ -4,19 +4,20 @@
 
 BriefReady is an AI-assisted requirements analyst for freelancers and small development teams. It helps turn an informal client request into a clearer, evidence-backed project brief, identify unresolved details, and prepare questions before development begins.
 
-The app has two workspace roles: **Client** and **Developer**. The role switch changes the workspace shown in the same application; it is not an authentication or access-control system.
+The app has two authenticated workspace roles: **Client** and **Developer**. Client accounts can be registered with an email and password. Developer credentials are provisioned through server-side configuration; there is no public developer registration.
 
 ## Features for clients
 
-- **Submit a project idea:** Enter a name and describe the project in free-form text. The app requires at least 15 characters before submission.
-- **Review prompt history:** See submissions associated with the entered name, including their current status and submission date.
+- **Create an account or sign in:** Register a client account with an email and password, or sign in to an existing account.
+- **Submit a project idea:** Describe the project in free-form text. The app requires at least 15 characters before submission.
+- **Review prompt history:** See submissions owned by the signed-in client account, including their current status and submission date.
 - **Read developer feedback:** View developer suggestions and clarification questions attached to a submission.
 - **Refresh updates:** Manually retrieve the latest submission status and feedback from the backend.
-- **Resume by name:** The client name is retained in the current browser to make it easier to find matching submissions later.
 
 ## Features for developers
 
 - **Review client submissions:** Browse the client inbox, see the sender name, request text, and status, then open a submission for review.
+- **Sign in with administrator-provisioned credentials:** Developer accounts are created from server configuration and cannot be registered through the client-facing form.
 - **Analyze requests with AI:** Generate a structured analysis of a client request using the configured Google Gemini model.
 - **Separate confirmed, unclear, and missing requirements:** Each extracted item includes its category and explanation. The analysis distinguishes information the client stated from details that are vague or absent.
 - **Check evidence against the original request:** Confirmed and unclear findings can include a quote from the request. The backend checks that evidence against the original text; unsupported evidence is not treated as confirmed.
@@ -34,7 +35,7 @@ The app has two workspace roles: **Client** and **Developer**. The role switch c
 
 ## Shared interface features
 
-- Switch between Client and Developer workspaces.
+- Sign out of the current account.
 - Start a new analysis and try sample project requests.
 - Use a responsive interface designed for desktop and smaller screens.
 - See loading, success, and error messages for common actions.
@@ -50,24 +51,29 @@ The app has two workspace roles: **Client** and **Developer**. The role switch c
 | Request and response validation | Pydantic |
 | AI analysis and chat | Google Gemini API, accessed with the `google-genai` Python SDK |
 | Database | SQLite |
+| Authentication | Salted scrypt password hashes and expiring server-side sessions |
 | Configuration | Environment variables loaded with `python-dotenv` |
-| Browser-side persistence | Web Storage API (`localStorage`) |
+| Browser-side persistence | Web Storage API (`sessionStorage` for auth token, `localStorage` scoped by account for workspace data) |
 | Frontend/backend communication | JSON over HTTP using the Fetch API |
 
 ## Main API capabilities
 
+- `POST /api/auth/register` — create a client account and start a session.
+- `POST /api/auth/login` — authenticate an existing client or administrator-provisioned developer account.
+- `GET /api/auth/me` — retrieve the current authenticated account.
+- `POST /api/auth/logout` — revoke the current session.
 - `POST /api/analyze` — analyze a client request and return requirements, a draft brief, clarification questions, and clarity information.
 - `POST /api/chat` — answer a follow-up message using the supplied project context.
 - `POST /api/submissions` — create a client submission.
-- `GET /api/submissions` — retrieve submissions for the inbox and client history.
+- `GET /api/submissions` — retrieve all submissions for the developer or only the signed-in client's submissions.
 - `PATCH /api/submissions/{submission_id}` — update a submission's status, analysis, brief, notes, or questions.
 - `GET /api/health` — check backend health.
 
 ## Current scope and limitations
 
-- The app does not include sign-in, authentication, or role-based access control. The Client/Developer switch is for choosing a workspace view, not restricting access.
-- Client history is matched by the entered name, not by a verified account. A name is not a secure identity or privacy boundary.
-- The developer's analysis history and working workspace are stored in that browser. Client submissions and developer feedback are stored by the backend in SQLite.
+- Email verification and password recovery are not included. Configure developer email and password through protected server environment variables; never commit production credentials.
+- Developer API operations and client submission ownership are enforced by the backend. Password hashes and sessions are stored in SQLite; browser auth tokens are held in session storage.
+- The developer's analysis history and working workspace are stored in that browser, scoped to the signed-in account. Client submissions and developer feedback are stored by the backend in SQLite.
 - The client view shows developer suggestions and clarification questions, but does not provide a built-in mechanism for clients to answer those questions or collaborate in real time.
 - AI output and the generated brief are drafts. Developers should review findings and confirm project scope with the client before relying on them.
 - SQLite persistence depends on the hosting environment. On platforms with temporary local storage, submissions may be lost when the service restarts unless persistent storage is configured.

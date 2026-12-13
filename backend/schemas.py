@@ -1,5 +1,5 @@
 from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 Status = Literal["confirmed", "unclear", "missing"]
 Category = Literal[
@@ -51,9 +51,29 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     context: Optional[dict] = None
 
+class ClientRegistration(BaseModel):
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=8, max_length=128)
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    workspace: Literal["client", "developer"]
+
 class SubmissionCreate(BaseModel):
-    client_name: str = Field(default='Anonymous client', max_length=100)
     prompt: str = Field(min_length=15, max_length=12000)
+
+class PrototypeChange(BaseModel):
+    id: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=180)
+
+class SubmissionPrototype(BaseModel):
+    generated: bool = False
+    changes: list[PrototypeChange] = Field(default_factory=list, max_length=50)
+
+class PrototypeFeedbackCreate(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
 
 class SubmissionUpdate(BaseModel):
     status: Optional[Literal['submitted', 'analysed', 'needs_info', 'ready']] = None
@@ -61,3 +81,11 @@ class SubmissionUpdate(BaseModel):
     brief: Optional[dict] = None
     developer_notes: Optional[list[str]] = None
     clarification_questions: Optional[list[str]] = None
+    prototype: Optional[SubmissionPrototype] = None
+
+class ClientAnswer(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    answer: str = Field(min_length=1, max_length=4000)
+
+class ClientAnswersUpdate(BaseModel):
+    answers: list[ClientAnswer] = Field(min_length=1, max_length=50)

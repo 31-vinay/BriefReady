@@ -29,6 +29,8 @@ GEMINI_MODEL=gemini-2.5-flash
 
 Use a model ID that is currently available in your Google AI Studio project. Keep `.env` private; never put the key in frontend code or commit it to Git.
 
+Set `DEVELOPER_EMAIL` and `DEVELOPER_PASSWORD` in `backend/.env` or the ignored local `backend/.env.auth` file. Developer accounts are provisioned from this server-side configuration; there is no developer sign-up route. The temporary local developer credentials are configured in `backend/.env.auth`, which is excluded from Git. For deployment, provide both values as protected environment variables.
+
 Start FastAPI:
 
 ```powershell
@@ -58,6 +60,9 @@ Open `http://localhost:5173/`.
 - Clickable evidence highlights in the original request
 - Project Clarity Score and five-dimension breakdown
 - Separate developer suggestions
+- Email/password sign-in for clients and developers
+- Client account registration; developer accounts are provisioned by an administrator
+- Role-protected developer tools and client-owned submissions
 - Editable project brief and clarification questions
 - Copy brief, copy questions and download a text brief
 - Local browser persistence for the current workspace
@@ -74,6 +79,7 @@ One simple setup is to host the frontend on Vercel and the FastAPI backend on Re
    - `GEMINI_API_KEY`: your rotated Google AI Studio key
    - `GEMINI_MODEL`: a model available to your API key
    - `CORS_ORIGINS`: `http://localhost:5173` plus your Vercel app's exact origin, comma-separated
+   - `DEVELOPER_EMAIL` and `DEVELOPER_PASSWORD`: the administrator-provisioned developer login
 2. **Deploy the frontend on Vercel.** Import the same repository, set the root directory to `frontend`, and add `VITE_API_URL` with the Render backend URL (for example, `https://your-service.onrender.com`). Deploy or redeploy after setting the variable.
 3. Once Vercel gives you the public app URL, add that exact origin to Render's `CORS_ORIGINS` and redeploy the backend. Test the Vercel URL in a private/incognito window, including running an AI analysis.
 4. Submit the GitHub repository URL and the Vercel app URL in the judges' form. Optionally include the Render `/api/health` URL as a backend health check, not as the main demo link.
@@ -82,5 +88,5 @@ One simple setup is to host the frontend on Vercel and the FastAPI backend on Re
 
 ## Current MVP limitations
 - Chat and brief data are saved in the current browser only.
-- Client review links, shared collaboration and authentication are not included yet. Client submissions are stored in the backend's SQLite database.
+- Client review links, email verification, password recovery and shared collaboration are not included yet. Client submissions are stored in the backend's SQLite database and are visible only to their owner and the developer.
 - AI findings and the generated brief are drafts; review them before sharing or approving project scope.
