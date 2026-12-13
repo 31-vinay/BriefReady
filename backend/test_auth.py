@@ -161,6 +161,84 @@ class AuthenticationTests(unittest.TestCase):
         saved = next(item for item in developer_view.json() if item['id'] == submission['id'])
         self.assertEqual(saved['client_answers'], answers)
 
+    def test_client_can_approve_and_reopen_owned_ticket(self):
+        _, client_token = self.create_client_account()
+        client_headers = {'Authorization': f'Bearer {client_token}'}
+        submission = self.client.post(
+            '/api/submissions',
+            headers=client_headers,
+            json={'prompt': 'A project idea with enough detail to submit.'},
+        ).json()
+        early_approval = self.client.patch(
+            f"/api/submissions/{submission['id']}/client-status",
+            headers=client_headers,
+            json={'status': 'approved'},
+        )
+        self.assertEqual(early_approval.status_code, 409)
+
+        developer_login = self.client.post('/api/auth/login', json={
+            'email': 'developer@example.com',
+            'password': 'developer-test-password',
+            'workspace': 'developer',
+        })
+        developer_headers = {'Authorization': f"Bearer {developer_login.json()['token']}"}
+        analyzed = self.client.patch(
+            f"/api/submissions/{submission['id']}",
+            headers=developer_headers,
+            json={'analysis': {'summary': 'Response ready'}, 'status': 'analysed'},
+        )
+        self.assertEqual(analyzed.status_code, 200)
+
+        approved = self.client.patch(
+            f"/api/submissions/{submission['id']}/client-status",
+            headers=client_headers,
+            json={'status': 'approved'},
+        )
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.json()['status'], 'approved')
+
+        closed = self.client.patch(
+            f"/api/submissions/{submission['id']}",
+            headers=developer_headers,
+            json={'status': 'closed'},
+        )
+        self.assertEqual(closed.status_code, 200)
+        reopened = self.client.patch(
+            f"/api/submissions/{submission['id']}/client-status",
+            headers=client_headers,
+            json={'status': 'reopened'},
+        )
+        self.assertEqual(reopened.status_code, 200)
+        self.assertEqual(reopened.json()['status'], 'reopened')
+
+    def test_client_ticket_actions_enforce_role_and_ownership(self):
+        _, owner_token = self.create_client_account()
+        submission = self.client.post(
+            '/api/submissions',
+            headers={'Authorization': f'Bearer {owner_token}'},
+            json={'prompt': 'A project idea with enough detail to submit.'},
+        ).json()
+        other_client_token = self.create_client_account()[1]
+        denied = self.client.patch(
+            f"/api/submissions/{submission['id']}/client-status",
+            headers={'Authorization': f'Bearer {other_client_token}'},
+            json={'status': 'reopened'},
+        )
+        self.assertEqual(denied.status_code, 404)
+
+        developer_login = self.client.post('/api/auth/login', json={
+            'email': 'developer@example.com',
+            'password': 'developer-test-password',
+            'workspace': 'developer',
+        })
+        developer_headers = {'Authorization': f"Bearer {developer_login.json()['token']}"}
+        forbidden = self.client.patch(
+            f"/api/submissions/{submission['id']}/client-status",
+            headers=developer_headers,
+            json={'status': 'reopened'},
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
     def test_client_can_review_shared_prototype_and_send_feedback(self):
         _, client_token = self.create_client_account()
         client_headers = {'Authorization': f'Bearer {client_token}'}

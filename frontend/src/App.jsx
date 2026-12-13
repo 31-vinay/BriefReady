@@ -324,6 +324,27 @@ function App() {
     }
   };
 
+  const updateClientTicketStatus = async (submissionId, status) => {
+    try {
+      const updated = await patchJson(`/api/submissions/${submissionId}/client-status`, { status });
+      setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
+      setError(status === 'approved' ? 'You approved this developer response.' : 'This ticket has been reopened.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const closeDeveloperTicket = async () => {
+    if (!selectedSubmissionId) return;
+    try {
+      const updated = await patchJson(`/api/submissions/${selectedSubmissionId}`, { status: 'closed' });
+      setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
+      setError('Ticket closed.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const startNewClientPrompt = () => {
     clientViewTouched.current = true;
     setClientPrompt('');
@@ -481,7 +502,7 @@ function App() {
     <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? '' : 'sidebar--closed'}`}>
         <button type="button" className="brand" onClick={handleHome} aria-label="Go to home">
-          <div className="brand-icon">B</div>
+          <img className="brand-icon" src="/briefready-mark.png" alt="" />
           {sidebarOpen && <div><strong>BriefReady</strong><small>PROJECT CLARITY AI</small></div>}
         </button>
         {roleMode === 'developer' && <button className="new-analysis" onClick={resetWorkspace} aria-label="Start a new analysis"><Plus size={17} />{sidebarOpen && 'New analysis'}</button>}
@@ -520,7 +541,7 @@ function App() {
                 <button key={item.id} className={`inbox-item ${selectedSubmissionId === item.id ? 'inbox-item--active' : ''}`} onClick={() => openSubmission(item)}>
                   <span className="inbox-name">{item.client_name}</span>
                   <span className="inbox-prompt">{item.prompt}</span>
-                  <small>{item.status.replace('_', ' ')}</small>
+                  <small className={item.status === 'reopened' ? 'inbox-item-status--reopened' : ''}>{item.status === 'reopened' ? 'Reopened by client · Needs attention' : item.status.replace('_', ' ')}</small>
                 </button>
               ))}
             </div>
@@ -559,11 +580,34 @@ function App() {
             savingClientAnswers={savingClientAnswers}
             savePrototypeFeedback={savePrototypeFeedback}
             savingPrototypeFeedback={savingPrototypeFeedback}
+            updateTicketStatus={updateClientTicketStatus}
           />
         ) : (
         <>
         <section className="conversation-scroll">
           <div className="conversation-inner">
+            {submissions.find((item) => item.id === selectedSubmissionId) && (
+              <div className="developer-ticket-actions">
+                <div><b>Ticket status</b><span>{submissions.find((item) => item.id === selectedSubmissionId).status.replace('_', ' ')}</span></div>
+                {submissions.find((item) => item.id === selectedSubmissionId).status === 'approved' && (
+                  <TwoStepConfirmButton
+                    key={selectedSubmissionId}
+                    className="ticket-action-button"
+                    initialLabel="Accept and close ticket"
+                    firstQuestion="Accept this ticket and mark it closed?"
+                    secondQuestion="Confirm closure. The client can reopen it later."
+                    confirmLabel="Close ticket"
+                    onConfirm={closeDeveloperTicket}
+                  />
+                )}
+              </div>
+            )}
+            {submissions.find((item) => item.id === selectedSubmissionId)?.status === 'reopened' && (
+              <div className="developer-reopen-notice" role="status">
+                <RefreshCw size={17} />
+                <div><b>Client reopened this ticket</b><span>Review the latest client updates and follow up.</span></div>
+              </div>
+            )}
             {messages.length === 0 ? (
               <div className="welcome-screen">
                 <div className="welcome-symbol" aria-hidden="true"><Sparkles size={30} /></div>
@@ -606,7 +650,7 @@ function App() {
   );
 }
 
-function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, submissionLoading, selectedSubmission, creatingPrompt, refreshSubmissions, refreshingSubmissions, refreshStatus, error, setError, saveClientAnswers, savingClientAnswers, savePrototypeFeedback, savingPrototypeFeedback }) {
+function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, submissionLoading, selectedSubmission, creatingPrompt, refreshSubmissions, refreshingSubmissions, refreshStatus, error, setError, saveClientAnswers, savingClientAnswers, savePrototypeFeedback, savingPrototypeFeedback, updateTicketStatus }) {
   const questions = (selectedSubmission?.clarification_questions || []).filter((question) => typeof question === 'string' && question.trim());
   const [answers, setAnswers] = useState([]);
   const hasSavedAnswers = questions.length > 0 && questions.every((question) =>
@@ -651,7 +695,16 @@ function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, su
           <div className="client-compose-layout">
             <div className="client-composer-card">
               <label><span>Project idea or prompt</span><textarea value={clientPrompt} onChange={(event) => setClientPrompt(event.target.value)} placeholder="Describe what you want, who it is for, and what matters most…" rows={8} /></label>
-              <button className="client-submit" onClick={submitClientPrompt} disabled={submissionLoading || clientPrompt.trim().length < 15}><ArrowUp size={17} />{submissionLoading ? 'Submitting…' : 'Submit to developer'}</button>
+              <TwoStepConfirmButton
+                className="client-submit"
+                initialLabel={submissionLoading ? 'Submitting…' : 'Submit to developer'}
+                firstQuestion="Send this project prompt to your developer?"
+                secondQuestion="Confirm submission. This creates a new ticket."
+                confirmLabel={submissionLoading ? 'Submitting…' : 'Confirm submission'}
+                onConfirm={submitClientPrompt}
+                disabled={submissionLoading || clientPrompt.trim().length < 15}
+                icon={<ArrowUp size={17} />}
+              />
             </div>
           </div>
         ) : selectedSubmission ? (
@@ -662,6 +715,32 @@ function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, su
                   <b>{selectedSubmission.status.replace('_', ' ')}</b>
                   <small>Submitted {new Date(selectedSubmission.created_at || selectedSubmission.updated_at).toLocaleDateString()}</small>
                 </div>
+                {selectedSubmission.analysis && (
+                  <div className="client-ticket-actions">
+                    {['approved', 'closed'].includes(selectedSubmission.status) ? (
+                      <TwoStepConfirmButton
+                        key={`${selectedSubmission.id}-reopen`}
+                        className="ticket-action-button ticket-action-button--secondary"
+                        initialLabel="Reopen ticket"
+                        firstQuestion="Would you like to reopen this ticket?"
+                        secondQuestion="Confirm reopening. The developer will see it as active again."
+                        confirmLabel="Reopen ticket"
+                        onConfirm={() => updateTicketStatus(selectedSubmission.id, 'reopened')}
+                      />
+                    ) : (
+                      <TwoStepConfirmButton
+                        key={`${selectedSubmission.id}-approve`}
+                        className="ticket-action-button"
+                        initialLabel="Approve answer"
+                        firstQuestion="Are you satisfied with the developer response?"
+                        secondQuestion="Confirm approval. The developer can then close the ticket."
+                        confirmLabel="Approve answer"
+                        onConfirm={() => updateTicketStatus(selectedSubmission.id, 'approved')}
+                        disabled={selectedSubmission.status === 'approved'}
+                      />
+                    )}
+                  </div>
+                )}
                 <h2>Your project prompt</h2>
                 <p className="client-prompt">{selectedSubmission.prompt}</p>
                 {selectedSubmission.developer_notes?.length > 0 && (
@@ -722,6 +801,36 @@ function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, su
         )}
       </div>
     </section>
+  );
+}
+
+function TwoStepConfirmButton({ className, initialLabel, firstQuestion, secondQuestion, confirmLabel, onConfirm, disabled = false, icon = null }) {
+  const [step, setStep] = useState(0);
+  const [processing, setProcessing] = useState(false);
+  const advance = async () => {
+    if (step < 2) {
+      setStep((current) => current + 1);
+      return;
+    }
+    setProcessing(true);
+    try {
+      await onConfirm();
+    } finally {
+      setProcessing(false);
+      setStep(0);
+    }
+  };
+
+  return (
+    <div className="two-step-confirm">
+      {step > 0 && <span role="status">{step === 1 ? firstQuestion : secondQuestion}</span>}
+      <div className="two-step-confirm-controls">
+        <button type="button" className={className} onClick={advance} disabled={disabled || processing}>
+          {processing ? 'Saving…' : step === 0 ? <>{icon}{initialLabel}</> : step === 1 ? 'Continue' : confirmLabel}
+        </button>
+        {step > 0 && <button type="button" className="two-step-cancel" onClick={() => setStep(0)}>Cancel</button>}
+      </div>
+    </div>
   );
 }
 

@@ -59,13 +59,8 @@
 .brand-icon {
     width: 35px;
     height: 35px;
-    border-radius: 11px;
-    background: #5a56c5;
-    display: grid;
-    place-items: center;
-    font-family: Manrope, sans-serif;
-    font-weight: 800;
-    font-size: 19px
+    border-radius: 8px;
+    object-fit: contain
 }
 
 .brand strong {
@@ -1848,6 +1843,11 @@ textarea:focus-visible {
     font-size: 9px;
 }
 
+.inbox-item small.inbox-item-status--reopened {
+    color: #f0c879;
+    font-weight: 700;
+}
+
 .client-workspace {
     flex: 1;
     min-height: 0;
@@ -1994,6 +1994,128 @@ textarea:focus-visible {
     gap: 8px;
     font-size: 12px;
     font-weight: 700;
+}
+
+.two-step-confirm {
+    display: grid;
+    justify-items: start;
+    gap: 7px;
+}
+
+.two-step-confirm>span {
+    color: #55596a;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.two-step-confirm-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.two-step-cancel {
+    border: 0;
+    background: transparent;
+    color: #626678;
+    padding: 8px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.client-ticket-actions {
+    margin-top: 12px;
+}
+
+.ticket-action-button {
+    min-height: 36px;
+    border: 0;
+    border-radius: 7px;
+    background: #34785b;
+    color: #fff;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.ticket-action-button--secondary {
+    background: #52596a;
+}
+
+.ticket-action-button:disabled,
+.client-submit:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+}
+
+.developer-ticket-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border: 1px solid #e4e6ef;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.developer-ticket-actions>div:first-child {
+    display: grid;
+    gap: 3px;
+}
+
+.developer-ticket-actions b {
+    color: #303249;
+    font-size: 12px;
+    text-transform: capitalize;
+}
+
+.developer-ticket-actions span {
+    color: #626678;
+    font-size: 12px;
+}
+
+.developer-ticket-actions .two-step-confirm {
+    justify-items: end;
+    text-align: right;
+}
+
+.developer-ticket-actions .two-step-confirm-controls {
+    justify-content: flex-end;
+}
+
+.developer-reopen-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: -6px 0 16px;
+    padding: 12px 14px;
+    border: 1px solid #efdcad;
+    border-radius: 8px;
+    background: #fff7e8;
+    color: #805c16;
+}
+
+.developer-reopen-notice svg {
+    flex: 0 0 auto;
+    margin-top: 1px;
+}
+
+.developer-reopen-notice div {
+    display: grid;
+    gap: 3px;
+}
+
+.developer-reopen-notice b {
+    font-size: 12px;
+}
+
+.developer-reopen-notice span {
+    color: #776849;
+    font-size: 12px;
+    line-height: 1.4;
 }
 
 .client-notice {

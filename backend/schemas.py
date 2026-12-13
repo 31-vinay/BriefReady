@@ -76,12 +76,15 @@ class PrototypeFeedbackCreate(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
 
 class SubmissionUpdate(BaseModel):
-    status: Optional[Literal['submitted', 'analysed', 'needs_info', 'ready']] = None
+    status: Optional[Literal['submitted', 'analysed', 'needs_info', 'ready', 'closed', 'reopened']] = None
     analysis: Optional[dict] = None
     brief: Optional[dict] = None
     developer_notes: Optional[list[str]] = None
     clarification_questions: Optional[list[str]] = None
     prototype: Optional[SubmissionPrototype] = None
+
+class ClientSubmissionStatusUpdate(BaseModel):
+    status: Literal['approved', 'reopened']
 
 class ClientAnswer(BaseModel):
     question: str = Field(min_length=1, max_length=1000)

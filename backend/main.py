@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
 
-from schemas import AnalyzeRequest, ChatRequest, ClientAnswersUpdate, ClientRegistration, LoginRequest, PrototypeFeedbackCreate, SubmissionCreate, SubmissionUpdate
+from schemas import AnalyzeRequest, ChatRequest, ClientAnswersUpdate, ClientRegistration, ClientSubmissionStatusUpdate, LoginRequest, PrototypeFeedbackCreate, SubmissionCreate, SubmissionUpdate
 from ai_engine import AnalysisError, analyze_request, answer_followup
 from validators import validate_evidence, calculate_clarity_score
 
@@ -453,6 +453,28 @@ def update_submission(submission_id: str, payload: SubmissionUpdate, user=Depend
             raise HTTPException(status_code=404, detail='Submission not found.')
         row = connection.execute('SELECT * FROM submissions WHERE id = ?', (submission_id,)).fetchone()
     return submission_to_dict(row)
+
+@app.patch("/api/submissions/{submission_id}/client-status")
+def update_client_submission_status(submission_id: str, payload: ClientSubmissionStatusUpdate, user=Depends(get_current_user)):
+    if user['role'] != 'client':
+        raise HTTPException(status_code=403, detail='Only client accounts can approve or reopen their tickets.')
+    with submission_db() as connection:
+        row = connection.execute(
+            'SELECT client_user_id, status, analysis FROM submissions WHERE id = ?',
+            (submission_id,),
+        ).fetchone()
+        if row is None or row['client_user_id'] != user['id']:
+            raise HTTPException(status_code=404, detail='Submission not found.')
+        if payload.status == 'approved' and not row['analysis']:
+            raise HTTPException(status_code=409, detail='A developer response is required before approving this ticket.')
+        if payload.status == 'reopened' and row['status'] not in ('approved', 'closed'):
+            raise HTTPException(status_code=409, detail='Only an approved or closed ticket can be reopened.')
+        connection.execute(
+            'UPDATE submissions SET status = ?, updated_at = ? WHERE id = ?',
+            (payload.status, datetime.now(timezone.utc).isoformat(), submission_id),
+        )
+        updated = connection.execute('SELECT * FROM submissions WHERE id = ?', (submission_id,)).fetchone()
+    return submission_to_dict(updated)
 
 @app.post('/api/submissions/{submission_id}/prototype-feedback')
 def create_prototype_feedback(submission_id: str, payload: PrototypeFeedbackCreate, user=Depends(get_current_user)):

@@ -49,7 +49,7 @@ export default function AuthPage({ onAuthenticated, notice, clearNotice }) {
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-brand">
-          <div className="brand-icon">B</div>
+          <img className="auth-brand-logo" src="/briefready-mark.png" alt="" />
           <div><strong>BriefReady</strong><small>PROJECT CLARITY AI</small></div>
         </div>
 

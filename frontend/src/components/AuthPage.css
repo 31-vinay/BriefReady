@@ -24,6 +24,12 @@
     gap: 11px;
 }
 
+.auth-brand-logo {
+    width: 46px;
+    height: 46px;
+    object-fit: contain;
+}
+
 .auth-brand strong {
     display: block;
     color: var(--ink);
