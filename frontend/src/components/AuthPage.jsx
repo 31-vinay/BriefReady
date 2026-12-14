@@ -47,7 +47,8 @@ export default function AuthPage({ onAuthenticated, notice, clearNotice }) {
 
   return (
     <main className="auth-page">
-      <section className="auth-card" aria-labelledby="auth-title">
+      <div className={`auth-layout${workspace === 'client' ? ' auth-layout--client' : ''}`}>
+        <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-brand">
           <img className="auth-brand-logo" src="/briefready-mark.png" alt="" />
           <div><strong>BriefReady</strong><small>PROJECT CLARITY AI</small></div>
@@ -127,15 +128,6 @@ export default function AuthPage({ onAuthenticated, notice, clearNotice }) {
           </aside>
         )}
 
-        {workspace === 'client' && !isRegistration && (
-          <aside className="auth-test-credentials" aria-label="Client test credentials">
-            <strong>Client test account</strong>
-            <span><b>Test ID:</b> test1@gmail.com</span>
-            <span><b>Password:</b> test@123</span>
-            <small>Or choose “New user” to create your own client account.</small>
-          </aside>
-        )}
-
         <p className="auth-help">
           {workspace === 'developer'
             ? 'Developer accounts are created by the administrator. Contact your administrator if you need access.'
@@ -143,7 +135,21 @@ export default function AuthPage({ onAuthenticated, notice, clearNotice }) {
               ? 'Your account is for the Client workspace.'
               : 'New to BriefReady? Choose “New user” to create a client account.'}
         </p>
-      </section>
+        </section>
+        {workspace === 'client' && (
+          <aside className="auth-create-account-guide" aria-label="Example details for a new client account">
+            <span className="auth-eyebrow">NEW CLIENT ACCOUNT</span>
+            <h2>Create a new user</h2>
+            <p>Select <strong>New user</strong> and enter these test details:</p>
+            <dl>
+              <div><dt>Name</dt><dd>test</dd></div>
+              <div><dt>ID</dt><dd>test1@gmail.com</dd></div>
+              <div><dt>Password</dt><dd>test@123</dd></div>
+              <div><dt>Confirm password</dt><dd>test@123</dd></div>
+            </dl>
+          </aside>
+        )}
+      </div>
     </main>
   );
 }
