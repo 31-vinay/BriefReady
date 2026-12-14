@@ -16,7 +16,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
 
-from schemas import AnalyzeRequest, ChatRequest, ClientAnswersUpdate, ClientRegistration, ClientSubmissionStatusUpdate, LoginRequest, PrototypeFeedbackCreate, SubmissionCreate, SubmissionUpdate
+from schemas import (
+    AnalyzeRequest, ChatRequest, ClientAnswersUpdate, ClientRegistration,
+    ClientSubmissionStatusUpdate, LoginRequest, ProposedChangeCreate,
+    ProposedChangeReview, PrototypeFeedbackCreate, SubmissionCreate,
+    SubmissionUpdate, SuggestionCommentCreate,
+)
 from ai_engine import AnalysisError, analyze_request, answer_followup
 from validators import validate_evidence, calculate_clarity_score
 
@@ -94,6 +99,8 @@ def init_submission_db():
                 client_answers TEXT NOT NULL DEFAULT '[]',
                 prototype TEXT,
                 prototype_feedback TEXT NOT NULL DEFAULT '[]',
+                proposed_changes TEXT NOT NULL DEFAULT '[]',
+                suggestion_comments TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
@@ -112,6 +119,10 @@ def init_submission_db():
             connection.execute('ALTER TABLE submissions ADD COLUMN prototype TEXT')
         if 'prototype_feedback' not in submission_columns:
             connection.execute("ALTER TABLE submissions ADD COLUMN prototype_feedback TEXT NOT NULL DEFAULT '[]'")
+        if 'proposed_changes' not in submission_columns:
+            connection.execute("ALTER TABLE submissions ADD COLUMN proposed_changes TEXT NOT NULL DEFAULT '[]'")
+        if 'suggestion_comments' not in submission_columns:
+            connection.execute("ALTER TABLE submissions ADD COLUMN suggestion_comments TEXT NOT NULL DEFAULT '[]'")
         connection.execute('''
             CREATE INDEX IF NOT EXISTS idx_submissions_client_user_id
             ON submissions(client_user_id)
@@ -297,6 +308,8 @@ def submission_to_dict(row):
         'client_answers': json.loads(row['client_answers']),
         'prototype': json.loads(row['prototype']) if row['prototype'] else None,
         'prototype_feedback': json.loads(row['prototype_feedback']),
+        'proposed_changes': json.loads(row['proposed_changes']),
+        'suggestion_comments': json.loads(row['suggestion_comments']),
         'created_at': row['created_at'],
         'updated_at': row['updated_at'],
     }
@@ -538,6 +551,158 @@ def update_client_answers(submission_id: str, payload: ClientAnswersUpdate, user
             'SELECT * FROM submissions WHERE id = ?',
             (submission_id,),
         ).fetchone()
+    return submission_to_dict(updated)
+
+BRIEF_FIELD_LABELS = {
+    'project_type': 'Project type',
+    'objective': 'Objective',
+    'deliverables': 'Deliverables',
+    'features': 'Features',
+    'content_responsibilities': 'Content & responsibilities',
+    'deadline': 'Deadline',
+    'budget': 'Budget',
+    'constraints': 'Constraints',
+    'acceptance_criteria': 'Acceptance criteria',
+    'open_decisions': 'Open decisions',
+}
+BRIEF_LIST_FIELDS = {'deliverables', 'features', 'constraints', 'open_decisions'}
+
+@app.post("/api/submissions/{submission_id}/proposed-changes", status_code=201)
+def create_proposed_change(
+    submission_id: str,
+    payload: ProposedChangeCreate,
+    user=Depends(require_developer),
+):
+    now = datetime.now(timezone.utc).isoformat()
+    with submission_db() as connection:
+        row = connection.execute(
+            'SELECT client_answers, analysis, brief, proposed_changes FROM submissions WHERE id = ?',
+            (submission_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail='Submission not found.')
+        answer = next(
+            (item for item in json.loads(row['client_answers']) if item.get('question') == payload.question),
+            None,
+        )
+        if answer is None:
+            raise HTTPException(status_code=409, detail='That client answer is no longer available. Refresh the submission.')
+        brief = json.loads(row['brief']) if row['brief'] else {}
+        if not brief and row['analysis']:
+            brief = json.loads(row['analysis']).get('brief') or {}
+        current_value = brief.get(payload.field)
+        if isinstance(current_value, list):
+            current_value = '\n'.join(str(item) for item in current_value)
+        change = {
+            'id': str(uuid.uuid4()),
+            'question': payload.question,
+            'source_answer': answer['answer'],
+            'field': payload.field,
+            'field_label': BRIEF_FIELD_LABELS[payload.field],
+            'source_status': payload.source_status,
+            'proposed_status': payload.proposed_status,
+            'original_value': current_value or 'To be confirmed',
+            'proposed_value': payload.proposed_value.strip(),
+            'status': 'pending',
+            'created_at': now,
+            'created_by': user['id'],
+            'reviewed_at': None,
+        }
+        changes = json.loads(row['proposed_changes'])
+        changes.append(change)
+        connection.execute(
+            'UPDATE submissions SET proposed_changes = ?, updated_at = ? WHERE id = ?',
+            (json.dumps(changes), now, submission_id),
+        )
+        updated = connection.execute('SELECT * FROM submissions WHERE id = ?', (submission_id,)).fetchone()
+    return submission_to_dict(updated)
+
+@app.patch("/api/submissions/{submission_id}/proposed-changes/{change_id}")
+def review_proposed_change(
+    submission_id: str,
+    change_id: str,
+    payload: ProposedChangeReview,
+    user=Depends(require_developer),
+):
+    now = datetime.now(timezone.utc).isoformat()
+    with submission_db() as connection:
+        row = connection.execute(
+            'SELECT proposed_changes, analysis, brief FROM submissions WHERE id = ?',
+            (submission_id,),
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail='Submission not found.')
+        changes = json.loads(row['proposed_changes'])
+        change = next((item for item in changes if item['id'] == change_id), None)
+        if change is None:
+            raise HTTPException(status_code=404, detail='Proposed change not found.')
+        if change['status'] != 'pending':
+            raise HTTPException(status_code=409, detail='This proposed change has already been reviewed.')
+        if payload.decision == 'edited' and not (payload.edited_value or '').strip():
+            raise HTTPException(status_code=422, detail='Enter the edited value before applying this change.')
+
+        brief = json.loads(row['brief']) if row['brief'] else {}
+        if not brief and row['analysis']:
+            brief = json.loads(row['analysis']).get('brief') or {}
+        if payload.decision in ('accepted', 'edited'):
+            value = payload.edited_value.strip() if payload.decision == 'edited' else change['proposed_value']
+            if change['field'] in BRIEF_LIST_FIELDS:
+                previous = brief.get(change['field'])
+                existing_values = previous if isinstance(previous, list) else []
+                new_values = [line.strip() for line in value.splitlines() if line.strip()]
+                brief_value = list(dict.fromkeys([*existing_values, *new_values]))
+            else:
+                brief_value = value
+            brief[change['field']] = brief_value
+            change['applied_value'] = brief_value
+        change['status'] = payload.decision
+        change['reviewed_at'] = now
+        change['reviewed_by'] = user['id']
+        connection.execute(
+            'UPDATE submissions SET proposed_changes = ?, brief = ?, updated_at = ? WHERE id = ?',
+            (json.dumps(changes), json.dumps(brief) if payload.decision != 'rejected' else row['brief'], now, submission_id),
+        )
+        updated = connection.execute('SELECT * FROM submissions WHERE id = ?', (submission_id,)).fetchone()
+    return submission_to_dict(updated)
+
+@app.post("/api/submissions/{submission_id}/suggestion-comments", status_code=201)
+def create_suggestion_comment(
+    submission_id: str,
+    payload: SuggestionCommentCreate,
+    user=Depends(get_current_user),
+):
+    now = datetime.now(timezone.utc).isoformat()
+    with submission_db() as connection:
+        row = connection.execute(
+            'SELECT client_user_id, developer_notes, suggestion_comments FROM submissions WHERE id = ?',
+            (submission_id,),
+        ).fetchone()
+        if row is None or (user['role'] == 'client' and row['client_user_id'] != user['id']):
+            raise HTTPException(status_code=404, detail='Submission not found.')
+        if user['role'] not in ('client', 'developer'):
+            raise HTTPException(status_code=403, detail='Access denied.')
+        if payload.suggestion not in json.loads(row['developer_notes']):
+            raise HTTPException(status_code=404, detail='Developer suggestion not found.')
+        comments = json.loads(row['suggestion_comments'])
+        parent = None
+        if payload.reply_to:
+            parent = next((item for item in comments if item['id'] == payload.reply_to), None)
+            if parent is None or parent['suggestion'] != payload.suggestion:
+                raise HTTPException(status_code=404, detail='Reply target not found in this suggestion thread.')
+        comments.append({
+            'id': str(uuid.uuid4()),
+            'suggestion': payload.suggestion,
+            'parent_id': payload.reply_to,
+            'author': user['name'] or user['email'],
+            'role': user['role'],
+            'message': payload.message.strip(),
+            'created_at': now,
+        })
+        connection.execute(
+            'UPDATE submissions SET suggestion_comments = ?, updated_at = ? WHERE id = ?',
+            (json.dumps(comments), now, submission_id),
+        )
+        updated = connection.execute('SELECT * FROM submissions WHERE id = ?', (submission_id,)).fetchone()
     return submission_to_dict(updated)
 
 @app.post("/api/chat")

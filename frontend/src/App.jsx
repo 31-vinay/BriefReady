@@ -308,6 +308,43 @@ function App() {
     }
   };
 
+  const createProposedChange = async (submissionId, proposal) => {
+    try {
+      const updated = await postJson(`/api/submissions/${submissionId}/proposed-changes`, proposal);
+      setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
+      setError('Proposed change sent for developer review.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const reviewProposedChange = async (submissionId, changeId, decision, editedValue) => {
+    try {
+      const updated = await patchJson(`/api/submissions/${submissionId}/proposed-changes/${changeId}`, {
+        decision,
+        edited_value: editedValue,
+      });
+      setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
+      if (updated.brief) setBrief(updated.brief);
+      setError(decision === 'rejected' ? 'Proposal rejected.' : 'Proposal applied to the project brief.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const addSuggestionComment = async (submissionId, suggestionText, message, replyTo) => {
+    try {
+      const updated = await postJson(`/api/submissions/${submissionId}/suggestion-comments`, {
+        suggestion: suggestionText,
+        message,
+        reply_to: replyTo || null,
+      });
+      setSubmissions((old) => old.map((item) => item.id === updated.id ? updated : item));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const savePrototypeFeedback = async (submissionId, message) => {
     if (savingPrototypeFeedback) return;
     setSavingPrototypeFeedback(true);
@@ -581,6 +618,7 @@ function App() {
             savePrototypeFeedback={savePrototypeFeedback}
             savingPrototypeFeedback={savingPrototypeFeedback}
             updateTicketStatus={updateClientTicketStatus}
+            addSuggestionComment={(suggestionText, message, replyTo) => addSuggestionComment(selectedClientSubmissionId, suggestionText, message, replyTo)}
           />
         ) : (
         <>
@@ -628,7 +666,7 @@ function App() {
                   </article>
                 ))}
                 {loading && <div className="loading-line"><span className="spinner" /> {analysis ? 'BriefReady is thinking…' : 'Analysing the client request…'}</div>}
-                {analysis && <AnalysisWorkspace analysis={analysis} brief={brief} setBrief={setBrief} questions={questions} setQuestions={setQuestions} clientAnswers={submissions.find((item) => item.id === selectedSubmissionId)?.client_answers || []} prototypeFeedback={submissions.find((item) => item.id === selectedSubmissionId)?.prototype_feedback || []} editingBrief={editingBrief} setEditingBrief={setEditingBrief} activeFinding={activeFinding} setActiveFinding={setActiveFinding} briefText={briefText} questionsText={questionsText} copyText={copyText} downloadBrief={downloadBrief} mockupChanges={mockupChanges} setMockupChanges={setMockupChanges} mockupGenerated={mockupGenerated} setMockupGenerated={setMockupGenerated} />}
+                {analysis && <AnalysisWorkspace analysis={analysis} brief={brief} setBrief={setBrief} questions={questions} setQuestions={setQuestions} clientAnswers={submissions.find((item) => item.id === selectedSubmissionId)?.client_answers || []} proposedChanges={submissions.find((item) => item.id === selectedSubmissionId)?.proposed_changes || []} suggestionComments={submissions.find((item) => item.id === selectedSubmissionId)?.suggestion_comments || []} developerSuggestions={submissions.find((item) => item.id === selectedSubmissionId)?.developer_notes || developerSuggestions} createProposedChange={selectedSubmissionId ? (proposal) => createProposedChange(selectedSubmissionId, proposal) : null} reviewProposedChange={selectedSubmissionId ? (changeId, decision, editedValue) => reviewProposedChange(selectedSubmissionId, changeId, decision, editedValue) : null} addSuggestionComment={selectedSubmissionId ? (suggestionText, message, replyTo) => addSuggestionComment(selectedSubmissionId, suggestionText, message, replyTo) : null} prototypeFeedback={submissions.find((item) => item.id === selectedSubmissionId)?.prototype_feedback || []} editingBrief={editingBrief} setEditingBrief={setEditingBrief} activeFinding={activeFinding} setActiveFinding={setActiveFinding} briefText={briefText} questionsText={questionsText} copyText={copyText} downloadBrief={downloadBrief} mockupChanges={mockupChanges} setMockupChanges={setMockupChanges} mockupGenerated={mockupGenerated} setMockupGenerated={setMockupGenerated} />}
               </div>
             )}
           </div>
@@ -650,7 +688,7 @@ function App() {
   );
 }
 
-function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, submissionLoading, selectedSubmission, creatingPrompt, refreshSubmissions, refreshingSubmissions, refreshStatus, error, setError, saveClientAnswers, savingClientAnswers, savePrototypeFeedback, savingPrototypeFeedback, updateTicketStatus }) {
+function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, submissionLoading, selectedSubmission, creatingPrompt, refreshSubmissions, refreshingSubmissions, refreshStatus, error, setError, saveClientAnswers, savingClientAnswers, savePrototypeFeedback, savingPrototypeFeedback, updateTicketStatus, addSuggestionComment }) {
   const questions = (selectedSubmission?.clarification_questions || []).filter((question) => typeof question === 'string' && question.trim());
   const [answers, setAnswers] = useState([]);
   const hasSavedAnswers = questions.length > 0 && questions.every((question) =>
@@ -746,8 +784,30 @@ function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, su
                 {selectedSubmission.developer_notes?.length > 0 && (
                   <div className="client-feedback">
                     <span>Developer suggestions</span>
-                    {selectedSubmission.developer_notes.map((note, index) => <p key={index}>{note}</p>)}
+                    {selectedSubmission.developer_notes.map((note, index) => (
+                      <SuggestionThread
+                        key={`${index}-${note}`}
+                        suggestion={note}
+                        comments={selectedSubmission.suggestion_comments || []}
+                        onSubmit={(message, replyTo) => addSuggestionComment(note, message, replyTo)}
+                      />
+                    ))}
                   </div>
+                )}
+                {(selectedSubmission.proposed_changes || []).length > 0 && (
+                  <section className="client-proposals">
+                    <h3>Proposed brief updates</h3>
+                    <p>These are suggestions based on your answers. They do not update your brief until reviewed by the developer.</p>
+                    {selectedSubmission.proposed_changes.map((change) => (
+                      <article key={change.id}>
+                        <b>{change.field_label}: {change.source_status} → {change.proposed_status}</b>
+                        <p>{change.original_value} → {change.status === 'accepted' || change.status === 'edited' ? change.applied_value : change.proposed_value}</p>
+                        <p>Based on your answer to: {change.question}</p>
+                        <small>Your answer: “{change.source_answer}”</small>
+                        <span className={`proposal-status proposal-status--${change.status}`}>{change.status}</span>
+                      </article>
+                    ))}
+                  </section>
                 )}
               </article>
               {selectedSubmission.analysis
@@ -801,6 +861,50 @@ function ClientWorkspace({ clientPrompt, setClientPrompt, submitClientPrompt, su
         )}
       </div>
     </section>
+  );
+}
+
+function SuggestionThread({ suggestion, comments, onSubmit }) {
+  const [message, setMessage] = useState('');
+  const [replyTo, setReplyTo] = useState(null);
+  const [sending, setSending] = useState(false);
+  const thread = comments.filter((item) => item.suggestion === suggestion);
+  const roots = thread.filter((item) => !item.parent_id);
+  const send = async (event) => {
+    event.preventDefault();
+    const text = message.trim();
+    if (!text || sending) return;
+    setSending(true);
+    try {
+      await onSubmit(text, replyTo);
+      setMessage('');
+      setReplyTo(null);
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <article className="suggestion-thread">
+      <p>{suggestion}</p>
+      {roots.map((root) => (
+        <div className="suggestion-comment" key={root.id}>
+          <div className="suggestion-comment-entry">
+            <b>{root.author}</b><small>{root.role}</small><p>{root.message}</p>
+            <button type="button" onClick={() => setReplyTo(root.id)}>Reply</button>
+          </div>
+          {thread.filter((item) => item.parent_id === root.id).map((reply) => (
+            <div className="suggestion-comment-entry suggestion-comment-entry--reply" key={reply.id}>
+              <b>{reply.author}</b><small>{reply.role}</small><p>{reply.message}</p>
+            </div>
+          ))}
+        </div>
+      ))}
+      <form className="suggestion-reply-form" onSubmit={send}>
+        {replyTo && <small>Replying in this thread <button type="button" onClick={() => setReplyTo(null)}>Cancel</button></small>}
+        <textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} rows={2} placeholder="Comment or reply…" aria-label={`Comment on ${suggestion}`} />
+        <button type="submit" disabled={sending || !message.trim()}>{sending ? 'Sending…' : replyTo ? 'Send reply' : 'Add comment'}</button>
+      </form>
+    </article>
   );
 }
 
@@ -896,7 +1000,101 @@ function ProjectEstimate({ analysis, brief, compact = false }) {
   );
 }
 
-function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions, clientAnswers, prototypeFeedback, editingBrief, setEditingBrief, activeFinding, setActiveFinding, briefText, questionsText, copyText, downloadBrief, mockupChanges, setMockupChanges, mockupGenerated, setMockupGenerated }) {
+function ProposedChangeEditor({ answer, brief, proposals, onCreate, onReview }) {
+  const fieldOptions = [
+    ['deadline', 'Deadline'],
+    ['budget', 'Budget'],
+    ['project_type', 'Project type'],
+    ['objective', 'Objective'],
+    ['deliverables', 'Deliverables'],
+    ['features', 'Features'],
+    ['content_responsibilities', 'Content & responsibilities'],
+    ['constraints', 'Constraints'],
+    ['acceptance_criteria', 'Acceptance criteria'],
+    ['open_decisions', 'Open decisions'],
+  ];
+  const [field, setField] = useState('deadline');
+  const [value, setValue] = useState(answer.answer);
+  const [sourceStatus, setSourceStatus] = useState('unclear');
+  const [proposedStatus, setProposedStatus] = useState('confirmed');
+  const [saving, setSaving] = useState(false);
+  const sourceValue = brief?.[field];
+  const original = Array.isArray(sourceValue) ? sourceValue.join(', ') : sourceValue || 'To be confirmed';
+  return (
+    <div className="proposal-editor">
+      <label>
+        <span>Which brief field could this answer affect?</span>
+        <select value={field} onChange={(event) => setField(event.target.value)}>
+          {fieldOptions.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+        </select>
+      </label>
+      <p className="proposal-preview"><b>{fieldOptions.find(([key]) => key === field)?.[1]}:</b> {original} → {value || 'Enter a proposed value'}</p>
+      <div className="proposal-status-fields">
+        <label><span>Current clarity</span><select value={sourceStatus} onChange={(event) => setSourceStatus(event.target.value)}><option value="missing">Missing</option><option value="unclear">Unclear</option><option value="confirmed">Confirmed</option></select></label>
+        <label><span>After review</span><select value={proposedStatus} onChange={(event) => setProposedStatus(event.target.value)}><option value="unclear">Unclear</option><option value="confirmed">Confirmed</option></select></label>
+      </div>
+      <label>
+        <span>Proposed value (review before applying)</span>
+        <textarea rows={2} value={value} onChange={(event) => setValue(event.target.value)} maxLength={4000} />
+      </label>
+      <button
+        type="button"
+        disabled={saving || !value.trim()}
+        onClick={async () => {
+          setSaving(true);
+          try {
+            await onCreate({
+              question: answer.question,
+              field,
+              proposed_value: value.trim(),
+              source_status: sourceStatus,
+              proposed_status: proposedStatus,
+            });
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        {saving ? 'Saving proposal…' : 'Send for developer review'}
+      </button>
+      {proposals.map((proposal) => (
+        <ProposalReview key={proposal.id} proposal={proposal} onReview={onReview} />
+      ))}
+    </div>
+  );
+}
+
+function ProposalReview({ proposal, onReview }) {
+  const [saving, setSaving] = useState(false);
+  const [editValue, setEditValue] = useState(proposal.proposed_value);
+  const review = async (decision, editedValue) => {
+    setSaving(true);
+    try {
+      await onReview(proposal.id, decision, editedValue);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <article className="proposal-review">
+      <b>{proposal.field_label}: {proposal.source_status} → {proposal.proposed_status}</b>
+      <span>{proposal.original_value} → {proposal.proposed_value}</span>
+      <small>Based on your answer: “{proposal.source_answer}”</small>
+      <span className={`proposal-status proposal-status--${proposal.status}`}>{proposal.status}</span>
+      {proposal.status === 'pending' && (
+        <div className="proposal-review-controls">
+          <label><span>Edit the value before applying</span><textarea rows={2} value={editValue} onChange={(event) => setEditValue(event.target.value)} maxLength={4000} /></label>
+          <button type="button" disabled={saving} onClick={() => review('accepted')}>Accept</button>
+          <button type="button" disabled={saving || !editValue.trim()} onClick={() => review('edited', editValue.trim())}>Edit & apply</button>
+          <button type="button" disabled={saving} onClick={() => review('rejected')}>Reject</button>
+        </div>
+      )}
+      {proposal.status === 'edited' && <small>Applied value: {proposal.applied_value}</small>}
+    </article>
+  );
+}
+
+function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions, clientAnswers, proposedChanges, suggestionComments, developerSuggestions, createProposedChange, reviewProposedChange, addSuggestionComment, prototypeFeedback, editingBrief, setEditingBrief, activeFinding, setActiveFinding, briefText, questionsText, copyText, downloadBrief, mockupChanges, setMockupChanges, mockupGenerated, setMockupGenerated }) {
   const requirements = analysis.requirements || [];
   const counts = requirements.reduce((acc, item) => ({ ...acc, [item.status]: (acc[item.status] || 0) + 1 }), {});
   const dimensions = analysis.clarity_dimensions || [];
@@ -949,7 +1147,29 @@ function AnalysisWorkspace({ analysis, brief, setBrief, questions, setQuestions,
                 <div className="client-answer-item" key={`${index}-${item.question}`}>
                   <b>{item.question}</b>
                   <p>{item.answer}</p>
+                  {createProposedChange && (
+                    <ProposedChangeEditor
+                      answer={item}
+                      brief={brief}
+                      proposals={proposedChanges.filter((change) => change.question === item.question)}
+                      onCreate={createProposedChange}
+                      onReview={reviewProposedChange}
+                    />
+                  )}
                 </div>
+              ))}
+            </section>
+          )}
+          {developerSuggestions.length > 0 && addSuggestionComment && (
+            <section className="suggestion-threads">
+              <h4>Suggestion discussions</h4>
+              {developerSuggestions.map((item) => (
+                <SuggestionThread
+                  key={item}
+                  suggestion={item}
+                  comments={suggestionComments}
+                  onSubmit={(message, replyTo) => addSuggestionComment(item, message, replyTo)}
+                />
               ))}
             </section>
           )}

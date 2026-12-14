@@ -31,6 +31,7 @@ Rules:
 - The brief must use only confirmed details. Put unresolved information in open_decisions or use 'To be confirmed'.
 - Create concise, prioritised clarification questions from unclear and missing information.
 - Clarity dimensions must be exactly: Deliverables, Features, Content and responsibilities, Timeline, Acceptance criteria. Score each 0 (not stated), 1 (mentioned but unclear), or 2 (sufficiently specified).
+- Apply the same clarity rubric consistently: 0 means no evidence in the request; 1 means the topic is mentioned but an important value or boundary is missing; 2 means the request states a concrete value or scope that a developer could verify. For example, "soon" is a timeline score of 1, while "by 30 September" is 2. A topic that is completely absent is 0, not 1.
 - A high clarity score is not a prediction of project success.
 - Do not create technical implementation details that the client did not request. Developer suggestions, if supplied, must remain separate from client-confirmed requirements.
 """

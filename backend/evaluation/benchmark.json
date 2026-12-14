@@ -1,0 +1,47 @@
+[
+  {
+    "id": "BR-001",
+    "request": "We need a responsive website for our bakery. It should have a menu and an online ordering form. We want to launch by 30 September. We will provide product photos.",
+    "review_status": "needs_review",
+    "reviewer": "",
+    "reviewed_at": "",
+    "gold_labels": [],
+    "review_notes": ""
+  },
+  {
+    "id": "BR-002",
+    "request": "Build an app soon with some nice features and a modern design.",
+    "review_status": "needs_review",
+    "reviewer": "",
+    "reviewed_at": "",
+    "gold_labels": [],
+    "review_notes": ""
+  },
+  {
+    "id": "BR-003",
+    "request": "Create a portfolio site for a photographer. Include a gallery, an about page, and a contact form. The client will write the copy and supply images. The site is complete when the client can send a test enquiry and view all selected photos.",
+    "review_status": "needs_review",
+    "reviewer": "",
+    "reviewed_at": "",
+    "gold_labels": [],
+    "review_notes": ""
+  },
+  {
+    "id": "BR-004",
+    "request": "We need a booking platform for a small clinic, with appointment scheduling and email reminders. Budget is around $8,000. It must comply with our existing privacy policy, which we will provide.",
+    "review_status": "needs_review",
+    "reviewer": "",
+    "reviewed_at": "",
+    "gold_labels": [],
+    "review_notes": ""
+  },
+  {
+    "id": "BR-005",
+    "request": "Make an online store for handmade furniture. Customers need to browse items, filter by material, and pay online. We need delivery before the holiday season, but the exact date is undecided. We have no budget estimate yet.",
+    "review_status": "needs_review",
+    "reviewer": "",
+    "reviewed_at": "",
+    "gold_labels": [],
+    "review_notes": ""
+  }
+]

@@ -65,6 +65,15 @@ class AuthenticationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         return email, response.json()['token']
 
+    def developer_headers(self):
+        response = self.client.post('/api/auth/login', json={
+            'email': 'developer@example.com',
+            'password': 'developer-test-password',
+            'workspace': 'developer',
+        })
+        self.assertEqual(response.status_code, 200)
+        return {'Authorization': f"Bearer {response.json()['token']}"}
+
     def test_passwords_are_salted_and_verified(self):
         first_hash = hash_password('client-test-password')
         second_hash = hash_password('client-test-password')
@@ -160,6 +169,159 @@ class AuthenticationTests(unittest.TestCase):
         developer_view = self.client.get('/api/submissions', headers=developer_headers)
         saved = next(item for item in developer_view.json() if item['id'] == submission['id'])
         self.assertEqual(saved['client_answers'], answers)
+
+    def test_answer_can_be_proposed_and_only_applied_after_developer_acceptance(self):
+        _, client_token = self.create_client_account()
+        client_headers = {'Authorization': f'Bearer {client_token}'}
+        submission = self.client.post('/api/submissions', headers=client_headers, json={
+            'prompt': 'Build a website with a booking form and launch on a clear schedule.',
+        }).json()
+        developer_headers = self.developer_headers()
+        question = 'When should the project launch?'
+        self.client.patch(f"/api/submissions/{submission['id']}", headers=developer_headers, json={
+            'analysis': {'brief': {'deadline': 'To be confirmed'}},
+            'brief': {'deadline': 'To be confirmed'},
+            'clarification_questions': [question],
+        })
+        answer = {'question': question, 'answer': 'We need to launch in eight weeks.'}
+        self.assertEqual(self.client.patch(
+            f"/api/submissions/{submission['id']}/answers",
+            headers=client_headers,
+            json={'answers': [answer]},
+        ).status_code, 200)
+
+        proposal = self.client.post(
+            f"/api/submissions/{submission['id']}/proposed-changes",
+            headers=developer_headers,
+            json={
+                'question': question,
+                'field': 'deadline',
+                'proposed_value': 'Eight weeks',
+            },
+        )
+        self.assertEqual(proposal.status_code, 201)
+        change = proposal.json()['proposed_changes'][0]
+        self.assertEqual(change['source_answer'], answer['answer'])
+        self.assertEqual(change['status'], 'pending')
+        self.assertEqual(proposal.json()['brief']['deadline'], 'To be confirmed')
+
+        client_cannot_create = self.client.post(
+            f"/api/submissions/{submission['id']}/proposed-changes",
+            headers=client_headers,
+            json={'question': question, 'field': 'deadline', 'proposed_value': 'Immediate'},
+        )
+        self.assertEqual(client_cannot_create.status_code, 403)
+        client_cannot_review = self.client.patch(
+            f"/api/submissions/{submission['id']}/proposed-changes/{change['id']}",
+            headers=client_headers,
+            json={'decision': 'accepted'},
+        )
+        self.assertEqual(client_cannot_review.status_code, 403)
+        stale_question = self.client.post(
+            f"/api/submissions/{submission['id']}/proposed-changes",
+            headers=developer_headers,
+            json={'question': 'A question not asked', 'field': 'deadline', 'proposed_value': 'Immediate'},
+        )
+        self.assertEqual(stale_question.status_code, 409)
+
+        approved = self.client.patch(
+            f"/api/submissions/{submission['id']}/proposed-changes/{change['id']}",
+            headers=developer_headers,
+            json={'decision': 'accepted'},
+        )
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.json()['brief']['deadline'], 'Eight weeks')
+        self.assertEqual(approved.json()['proposed_changes'][0]['status'], 'accepted')
+
+        duplicate_review = self.client.patch(
+            f"/api/submissions/{submission['id']}/proposed-changes/{change['id']}",
+            headers=developer_headers,
+            json={'decision': 'rejected'},
+        )
+        self.assertEqual(duplicate_review.status_code, 409)
+
+    def test_rejected_proposal_does_not_change_brief_and_edited_proposal_can_update_list(self):
+        _, client_token = self.create_client_account()
+        client_headers = {'Authorization': f'Bearer {client_token}'}
+        submission = self.client.post('/api/submissions', headers=client_headers, json={
+            'prompt': 'Build an online store with a product catalogue and checkout.',
+        }).json()
+        developer_headers = self.developer_headers()
+        question = 'Which store features are essential?'
+        self.client.patch(f"/api/submissions/{submission['id']}", headers=developer_headers, json={
+            'brief': {'features': ['Product catalogue']},
+            'clarification_questions': [question],
+        })
+        self.client.patch(f"/api/submissions/{submission['id']}/answers", headers=client_headers, json={
+            'answers': [{'question': question, 'answer': 'Product filters'}],
+        })
+        proposal = self.client.post(
+            f"/api/submissions/{submission['id']}/proposed-changes",
+            headers=developer_headers,
+            json={'question': question, 'field': 'features', 'proposed_value': 'Product filters'},
+        ).json()['proposed_changes'][0]
+        rejected = self.client.patch(
+            f"/api/submissions/{submission['id']}/proposed-changes/{proposal['id']}",
+            headers=developer_headers,
+            json={'decision': 'rejected'},
+        )
+        self.assertEqual(rejected.json()['brief']['features'], ['Product catalogue'])
+
+        second = self.client.post(
+            f"/api/submissions/{submission['id']}/proposed-changes",
+            headers=developer_headers,
+            json={'question': question, 'field': 'features', 'proposed_value': 'Product filters'},
+        ).json()['proposed_changes'][1]
+        edited = self.client.patch(
+            f"/api/submissions/{submission['id']}/proposed-changes/{second['id']}",
+            headers=developer_headers,
+            json={'decision': 'edited', 'edited_value': 'Filters by price and category'},
+        )
+        self.assertEqual(edited.json()['brief']['features'], [
+            'Product catalogue',
+            'Filters by price and category',
+        ])
+        self.assertEqual(edited.json()['proposed_changes'][1]['status'], 'edited')
+
+    def test_suggestion_comments_are_threaded_and_scoped_to_submission(self):
+        _, client_token = self.create_client_account()
+        client_headers = {'Authorization': f'Bearer {client_token}'}
+        submission = self.client.post('/api/submissions', headers=client_headers, json={
+            'prompt': 'Build a website with enough details for a project discussion.',
+        }).json()
+        developer_headers = self.developer_headers()
+        suggestion = 'Add a booking form'
+        self.client.patch(f"/api/submissions/{submission['id']}", headers=developer_headers, json={
+            'developer_notes': [suggestion],
+        })
+        root = self.client.post(
+            f"/api/submissions/{submission['id']}/suggestion-comments",
+            headers=developer_headers,
+            json={'suggestion': suggestion, 'message': 'Should the form collect phone numbers?'},
+        )
+        self.assertEqual(root.status_code, 201)
+        parent_id = root.json()['suggestion_comments'][0]['id']
+        reply = self.client.post(
+            f"/api/submissions/{submission['id']}/suggestion-comments",
+            headers=client_headers,
+            json={
+                'suggestion': suggestion,
+                'message': 'Yes, please collect a phone number.',
+                'reply_to': parent_id,
+            },
+        )
+        self.assertEqual(reply.status_code, 201)
+        comments = reply.json()['suggestion_comments']
+        self.assertEqual(len(comments), 2)
+        self.assertEqual(comments[1]['parent_id'], parent_id)
+        self.assertEqual(comments[1]['role'], 'client')
+
+        invalid_parent = self.client.post(
+            f"/api/submissions/{submission['id']}/suggestion-comments",
+            headers=client_headers,
+            json={'suggestion': suggestion, 'message': 'Invalid reply', 'reply_to': 'missing-comment'},
+        )
+        self.assertEqual(invalid_parent.status_code, 404)
 
     def test_client_can_approve_and_reopen_owned_ticket(self):
         _, client_token = self.create_client_account()

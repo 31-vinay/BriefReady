@@ -92,3 +92,25 @@ class ClientAnswer(BaseModel):
 
 class ClientAnswersUpdate(BaseModel):
     answers: list[ClientAnswer] = Field(min_length=1, max_length=50)
+
+BriefField = Literal[
+    "project_type", "objective", "deliverables", "features",
+    "content_responsibilities", "deadline", "budget", "constraints",
+    "acceptance_criteria", "open_decisions",
+]
+
+class ProposedChangeCreate(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    field: BriefField
+    proposed_value: str = Field(min_length=1, max_length=4000)
+    source_status: Literal["confirmed", "unclear", "missing"] = "unclear"
+    proposed_status: Literal["confirmed", "unclear"] = "confirmed"
+
+class ProposedChangeReview(BaseModel):
+    decision: Literal["accepted", "edited", "rejected"]
+    edited_value: Optional[str] = Field(default=None, max_length=4000)
+
+class SuggestionCommentCreate(BaseModel):
+    suggestion: str = Field(min_length=1, max_length=2000)
+    message: str = Field(min_length=1, max_length=2000)
+    reply_to: Optional[str] = Field(default=None, min_length=1, max_length=80)

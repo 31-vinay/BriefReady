@@ -11,6 +11,9 @@ The app has two authenticated workspace roles: **Client** and **Developer**. Cli
 - **Create an account or sign in:** Register a client account with an email and password, or sign in to an existing account.
 - **Submit a project idea:** Describe the project in free-form text. The app requires at least 15 characters before submission.
 - **Review prompt history:** See submissions owned by the signed-in client account, including their current status and submission date.
+- **Answer clarification questions:** Send answers to the developer. Each answer remains a proposal and does not change the project brief automatically.
+- **Review proposed brief updates:** See which brief field a developer proposal affects, the before/after clarity status, the source answer, and whether the developer has accepted, edited, or rejected it.
+- **Discuss suggestions:** Comment and reply in a thread attached to each developer suggestion.
 - **Read developer feedback:** View developer suggestions and clarification questions attached to a submission.
 - **Refresh updates:** Manually retrieve the latest submission status and feedback from the backend.
 
@@ -26,10 +29,13 @@ The app has two authenticated workspace roles: **Client** and **Developer**. Cli
 - **Measure project clarity:** View an overall clarity score and a breakdown across deliverables, features, content and responsibilities, timeline, and acceptance criteria.
 - **Prepare an editable project brief:** Review and update project type, objective, deliverables, features, responsibilities, deadline, budget, constraints, acceptance criteria, and open decisions.
 - **Manage clarification questions:** Edit, add, or remove questions to use when following up with the client.
+- **Map client answers to the brief:** Choose the affected brief field and create a proposal with its source answer and clarity change.
+- **Review proposed changes:** Accept, edit, or reject each proposal; accepted or edited values update the brief, while rejected or pending proposals do not.
+- **Discuss developer suggestions:** Collaborate with the client through per-suggestion comment and reply threads.
 - **Track deliverables:** Use a checklist for deliverables and features, with source quotes, confirmed or unresolved status, and completion checkboxes for confirmed items.
 - **Add developer suggestions separately:** Record technical suggestions or proposed deliverables without presenting them as client-confirmed requirements. Suggestions are also shown as developer feedback on the client submission.
 - **Continue the conversation:** Ask follow-up questions about the request and its analysis through the AI chat.
-- **Save submission review work:** Analysis, brief, clarification questions, developer notes, and submission status are stored with the submission in the backend database.
+- **Save submission review work:** Analysis, brief, clarification questions, client answers, proposed changes, suggestion comments, developer notes, and status are stored with the submission in the backend database.
 - **Keep a local analysis workspace:** The current workspace and up to 25 recent analysis-history entries are saved in the developer's browser.
 - **Export the brief:** Copy the brief, copy clarification questions, or download them together as a text file.
 
@@ -67,6 +73,9 @@ The app has two authenticated workspace roles: **Client** and **Developer**. Cli
 - `POST /api/submissions` — create a client submission.
 - `GET /api/submissions` — retrieve all submissions for the developer or only the signed-in client's submissions.
 - `PATCH /api/submissions/{submission_id}` — update a submission's status, analysis, brief, notes, or questions.
+- `POST /api/submissions/{submission_id}/proposed-changes` — create a field-level proposal tied to an existing client answer.
+- `PATCH /api/submissions/{submission_id}/proposed-changes/{change_id}` — accept, edit, or reject a proposal.
+- `POST /api/submissions/{submission_id}/suggestion-comments` — comment on or reply to a developer suggestion.
 - `GET /api/health` — check backend health.
 
 ## Current scope and limitations
@@ -74,6 +83,6 @@ The app has two authenticated workspace roles: **Client** and **Developer**. Cli
 - Email verification and password recovery are not included. Configure developer email and password through protected server environment variables; never commit production credentials.
 - Developer API operations and client submission ownership are enforced by the backend. Password hashes and sessions are stored in SQLite; browser auth tokens are held in session storage.
 - The developer's analysis history and working workspace are stored in that browser, scoped to the signed-in account. Client submissions and developer feedback are stored by the backend in SQLite.
-- The client view shows developer suggestions and clarification questions, but does not provide a built-in mechanism for clients to answer those questions or collaborate in real time.
+- The evaluation benchmark contains five representative draft cases, but their labels still require independent human review and adjudication. No measured model-to-human agreement or accuracy claim is available yet.
 - AI output and the generated brief are drafts. Developers should review findings and confirm project scope with the client before relying on them.
 - SQLite persistence depends on the hosting environment. On platforms with temporary local storage, submissions may be lost when the service restarts unless persistent storage is configured.
