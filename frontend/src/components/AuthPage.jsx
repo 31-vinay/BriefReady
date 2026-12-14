@@ -118,6 +118,24 @@ export default function AuthPage({ onAuthenticated, notice, clearNotice }) {
           </button>
         </form>
 
+        {workspace === 'developer' && (
+          <aside className="auth-test-credentials" aria-label="Developer test credentials">
+            <strong>Test environment credentials</strong>
+            <span><b>Test ID:</b> test@gmail.com</span>
+            <span><b>Password:</b> test@123</span>
+            <small>These credentials work only when the backend is configured with the test account.</small>
+          </aside>
+        )}
+
+        {workspace === 'client' && !isRegistration && (
+          <aside className="auth-test-credentials" aria-label="Client test credentials">
+            <strong>Client test account</strong>
+            <span><b>Test ID:</b> test1@gmail.com</span>
+            <span><b>Password:</b> test@123</span>
+            <small>Or choose “New user” to create your own client account.</small>
+          </aside>
+        )}
+
         <p className="auth-help">
           {workspace === 'developer'
             ? 'Developer accounts are created by the administrator. Contact your administrator if you need access.'

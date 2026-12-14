@@ -226,6 +226,31 @@
     text-align: center;
 }
 
+.auth-test-credentials {
+    display: grid;
+    gap: 5px;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border: 1px solid #e5e3fa;
+    border-radius: 8px;
+    background: #f8f7ff;
+    color: #55566a;
+    font-size: 12px;
+}
+
+.auth-test-credentials strong {
+    margin-bottom: 2px;
+    color: #4946ad;
+    font-size: 12px;
+}
+
+.auth-test-credentials small {
+    margin-top: 2px;
+    color: #74798c;
+    font-size: 10px;
+    line-height: 1.45;
+}
+
 .auth-loading {
     color: #74798c;
     font-size: 13px;
